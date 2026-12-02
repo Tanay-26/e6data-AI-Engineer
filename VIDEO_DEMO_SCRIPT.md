@@ -34,10 +34,17 @@ index you show on camera is clean (the committed evidence in `logs/samples/` is
 untouched):
 
 ```bash
-rm -rf logs/runs
+rm -f logs/runs/*.jsonl logs/runs/*.md
 git checkout main
 streamlit run app.py
 ```
+
+> **Why not `rm -rf logs/runs`?** That removes the directory itself, and an
+> earlier version of this checklist did exactly that. It only ever clears
+> scratch runs — the committed evidence lives in `logs/samples/` and is safe
+> either way — but deleting the directory means the next run has to recreate
+> it, and it is one slip away from taking `logs/samples/` with it. The command
+> above clears the same scratch files without removing anything else.
 
 In the browser, click the **Kafka vs RabbitMQ** example chip and press
 **🔎 Research**. Let it finish. **Leave that completed result on screen.**
