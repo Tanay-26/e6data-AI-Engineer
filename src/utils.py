@@ -79,10 +79,12 @@ def titles_are_near_duplicates(a: str, b: str, threshold: float = 0.85) -> bool:
 def estimate_tokens(text: str) -> int:
     """Rough token estimate (~4 characters per token).
 
-    This is an estimate, not a tokenizer count; it is used only for budgeting.
-    Real usage numbers always come from the provider response.
+    Rounded up, so budgeting never *under*-counts a source and silently clips
+    the last few characters off text that was supposed to fit whole. This is an
+    estimate, not a tokenizer count; it is used only for budgeting. Real usage
+    numbers always come from the provider response.
     """
-    return max(1, len(text) // 4)
+    return max(1, -(-len(text) // 4))
 
 
 @contextmanager

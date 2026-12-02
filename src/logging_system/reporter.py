@@ -96,11 +96,17 @@ def summarise(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
     costs = [c.get("estimated_cost_usd") for c in llm_calls]
     known_costs = [c for c in costs if isinstance(c, (int, float))]
 
-    stage_ms: dict[str, float] = {}
-    for record in records:
-        stage = record.get("stage")
-        if stage and record.get("duration_ms") is not None:
-            stage_ms[stage] = stage_ms.get(stage, 0.0) + float(record["duration_ms"])
+    # Per-stage wall-clock time, as measured by the orchestrator. Summing the
+    # duration of individual events would double-count work that ran
+    # concurrently: five parallel searches taking 3s of wall clock would be
+    # reported as 10s, which is not what a reader means by "how long did
+    # searching take".
+    stage_ms: dict[str, float] = dict(finished.get("stage_ms") or {})
+    if not stage_ms:
+        for record in records:
+            stage = record.get("stage")
+            if stage and record.get("duration_ms") is not None:
+                stage_ms[stage] = stage_ms.get(stage, 0.0) + float(record["duration_ms"])
 
     return {
         "execution_id": started.get("execution_id") or (records[0].get("execution_id") if records else "unknown"),
@@ -114,7 +120,15 @@ def summarise(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "event_count": len(records),
         "searches": len(by_event.get(E.SEARCH_COMPLETED, [])),
         "pages_retrieved": len(by_event.get(E.PAGE_RETRIEVED, [])),
-        "pages_failed": len(by_event.get(E.PAGE_RETRIEVAL_FAILED, [])),
+        # Only count pages that actually ended up degraded. The same event is
+        # also emitted for each retry attempt, and counting those would report
+        # more failures than there were pages.
+        "pages_failed": len(
+            [e for e in by_event.get(E.PAGE_RETRIEVAL_FAILED, []) if e.get("fallback")]
+        ),
+        "fetch_retries": len(
+            [e for e in by_event.get(E.PAGE_RETRIEVAL_FAILED, []) if not e.get("fallback")]
+        ),
         "duplicates": len(by_event.get(E.DUPLICATE_DETECTED, [])),
         "sources_rejected": len(by_event.get(E.SOURCE_REJECTED, [])),
         "llm_calls": len(llm_calls),
@@ -161,7 +175,7 @@ def render_report(records: Iterable[dict[str, Any]]) -> str:
     )
     out.append(
         f"Retrieval    : {stats['searches']} searches, "
-        f"{stats['pages_retrieved']} pages read, {stats['pages_failed']} failed, "
+        f"{stats['pages_retrieved']} pages read, {stats['pages_failed']} degraded to snippet, "
         f"{stats['duplicates']} duplicates skipped, {stats['sources_rejected']} sources rejected"
     )
     if stats["error"]:

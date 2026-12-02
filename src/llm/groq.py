@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 
-from ..errors import LLMError, RateLimitError
+from ..errors import ContextTooLargeError, LLMError, RateLimitError
 from .base import LLMClient, LLMResponse
 
 
@@ -52,6 +52,15 @@ class GroqClient(LLMClient):
         except Exception as exc:
             message = str(exc)
             status = getattr(exc, "status_code", None)
+            # A 413 is reported by Groq with code "rate_limit_exceeded", but it
+            # is NOT transient: the request is simply bigger than the per-minute
+            # token allowance and will fail identically on every retry. It must
+            # be separated from a true 429, or the agent burns its backoff
+            # budget re-sending a request that cannot ever succeed.
+            if status == 413 or "413" in message or "Request too large" in message:
+                raise ContextTooLargeError(
+                    f"Groq rejected the request as too large: {message}"
+                ) from exc
             if status == 429 or "429" in message or "rate_limit" in message.lower():
                 raise RateLimitError(f"Groq rate limit: {message}") from exc
             raise LLMError(f"Groq call failed: {message}") from exc
@@ -64,7 +73,17 @@ class GroqClient(LLMClient):
         total_tokens = getattr(usage, "total_tokens", None) if usage else None
         cost, note = self.estimate_cost(prompt_tokens, completion_tokens)
         if not text:
-            raise LLMError("Groq returned an empty response.")
+            # Reasoning models (gpt-oss) spend the output budget on hidden
+            # reasoning tokens first. With too small a cap the content comes
+            # back empty and the finish reason is "length", so say that
+            # explicitly instead of raising a blank error.
+            finish = getattr(response.choices[0], "finish_reason", "unknown")
+            raise LLMError(
+                f"Groq ({self.model}) returned an empty response "
+                f"(finish_reason={finish}, completion_tokens={completion_tokens}, "
+                f"max_tokens={max_output_tokens}). If finish_reason is 'length', "
+                f"the output budget was consumed before any content was produced."
+            )
         return LLMResponse(
             text=text,
             provider=self.provider,

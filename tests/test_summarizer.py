@@ -125,3 +125,33 @@ def _no_sleep(monkeypatch):
         return None
 
     monkeypatch.setattr("asyncio.sleep", instant)
+
+
+async def test_planning_retries_a_transient_failure_before_falling_back(monkeypatch, logger):
+    """A single 429 on the planning call must not end the run.
+
+    Free-tier providers rate-limit per minute; without this retry the first
+    LLM call of a run fails outright and the agent falls back to generic
+    heuristic queries.
+    """
+    _no_sleep(monkeypatch)
+    llm = FlakyLLM(1, RateLimitError("429 slow down", retry_after=0.0),
+                   reply='{"interpretation":"x","information_needed":["a"],'
+                         '"search_queries":["q1","q2"],"source_types":["docs"],'
+                         '"how_results_will_be_used":"y"}')
+    plan, response, failure = await create_plan(QUESTION, llm, logger=logger)
+    assert llm.attempts == 2
+    assert failure is None
+    assert plan.origin == "llm"
+    assert plan.search_queries == ["q1", "q2"]
+    assert logger.events_of(E.RATE_LIMIT_HIT)
+
+
+async def test_planning_gives_up_after_bounded_retries(monkeypatch, logger):
+    _no_sleep(monkeypatch)
+    llm = FakeLLM(error=RateLimitError("429", retry_after=0.0))
+    plan, response, failure = await create_plan(QUESTION, llm, logger=logger)
+    assert response is None
+    assert failure.startswith("llm_call_failed")
+    assert plan.origin == "heuristic_fallback"
+    assert len(logger.events_of(E.RATE_LIMIT_HIT)) == 2     # 3 attempts, 2 retries

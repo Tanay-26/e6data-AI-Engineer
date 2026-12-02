@@ -24,6 +24,11 @@ from .utils import estimate_tokens
 
 #: Minimum relevance score a source must reach to be sent to the model.
 MIN_RELEVANCE = 0.08
+#: Most sources ever placed in one synthesis prompt. Beyond this each source's
+#: share of the budget is too small to support a claim.
+MAX_SOURCES_IN_PROMPT = 6
+#: Floor on a single source's share, so a share is never uselessly small.
+MIN_SOURCE_TOKENS = 300
 
 _WORD = re.compile(r"[a-z0-9]+")
 _STOPWORDS = {
@@ -127,6 +132,7 @@ def process_sources(
     *,
     max_content_tokens: int,
     min_relevance: float = MIN_RELEVANCE,
+    max_sources: int = MAX_SOURCES_IN_PROMPT,
 ) -> list[ProcessedSource]:
     """Score, sanitise, rank and budget the retrieved sources.
 
@@ -157,26 +163,73 @@ def process_sources(
 
     scored.sort(key=lambda pair: pair[0], reverse=True)
 
-    processed: list[ProcessedSource] = []
+    # Fair allocation. Giving each source whatever is left in rank order lets
+    # the first one or two long pages consume the entire budget and starve the
+    # rest: a real run on 2026-12-02 kept 2 of 8 relevant sources that way, and
+    # every drop was budget-driven rather than relevance-driven. Instead the
+    # budget is divided evenly across the sources that will be kept, and the
+    # share left unused by short sources is redistributed to the long ones.
     budget_tokens = max_content_tokens
-    spent_tokens = 0
-    for position, (score, source) in enumerate(scored, start=1):
+    candidates = scored[:max_sources]
+    per_source = (
+        max(MIN_SOURCE_TOKENS, budget_tokens // len(candidates)) if candidates else 0
+    )
+
+    sanitised_sources: list[tuple[float, FetchedSource, str, int]] = []
+    for score, source in candidates:
         sanitised, hits = neutralise_injections(source.content)
-        remaining = budget_tokens - spent_tokens
-        if remaining <= 200:
+        sanitised_sources.append((score, source, sanitised, hits))
+
+    for score, source in scored[max_sources:]:
+        logger.log(
+            E.SOURCE_REJECTED,
+            stage="analysing",
+            status=E.STATUS_INFO,
+            purpose="Dropped a source beyond the number the budget can cover",
+            url=source.url,
+            title=source.title,
+            relevance=score,
+            reason=f"only the top {max_sources} scoring sources are sent to the model",
+        )
+
+    # First pass: everyone gets at most an equal share.
+    allocations: dict[int, int] = {}
+    leftover = 0
+    for position, (_score, _source, sanitised, _hits) in enumerate(sanitised_sources):
+        wanted = estimate_tokens(sanitised)
+        granted = min(wanted, per_source)
+        allocations[position] = granted
+        leftover += per_source - granted
+
+    # Second pass: hand the unused share to the sources that were cut short,
+    # best-scoring first.
+    for position, (_score, _source, sanitised, _hits) in enumerate(sanitised_sources):
+        if leftover <= 0:
+            break
+        wanted = estimate_tokens(sanitised)
+        shortfall = wanted - allocations[position]
+        if shortfall > 0:
+            extra = min(shortfall, leftover)
+            allocations[position] += extra
+            leftover -= extra
+
+    processed: list[ProcessedSource] = []
+    spent_tokens = 0
+    for position, (score, source, sanitised, hits) in enumerate(sanitised_sources):
+        allowance_chars = allocations[position] * 4
+        used = sanitised[:allowance_chars]
+        if not used.strip():
             logger.log(
                 E.SOURCE_REJECTED,
                 stage="analysing",
                 status=E.STATUS_INFO,
-                purpose="Dropped a source because the token budget was already spent",
+                purpose="Dropped a source because its share of the token budget was zero",
                 url=source.url,
                 title=source.title,
                 relevance=score,
-                reason=f"token budget of {budget_tokens} exhausted ({spent_tokens} used)",
+                reason=f"token budget of {budget_tokens} left no usable share",
             )
             continue
-        allowance_chars = remaining * 4
-        used = sanitised[:allowance_chars]
         truncated = len(sanitised) > len(used)
         spent_tokens += estimate_tokens(used)
         processed.append(
@@ -195,12 +248,15 @@ def process_sources(
                 E.CONTENT_PROCESSED,
                 stage="analysing",
                 status=E.STATUS_WARNING,
-                purpose="Trimmed a source to stay inside the model's content budget",
+                purpose="Trimmed a source to its share of the model's content budget",
                 url=source.url,
                 original_chars=len(source.content),
                 used_chars=len(used),
                 dropped_chars=len(sanitised) - len(used),
-                reason=f"only {remaining} of {budget_tokens} budget tokens remained",
+                reason=(
+                    f"its share was {allocations[position]} of {budget_tokens} "
+                    f"budget tokens across {len(sanitised_sources)} sources"
+                ),
             )
 
     logger.log(

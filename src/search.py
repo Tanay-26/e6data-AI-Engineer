@@ -12,7 +12,7 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from .errors import NoResultsError, RateLimitError, SearchError
+from .errors import NoResultsError, ProviderAuthError, RateLimitError, SearchError
 from .logging_system import events as E
 from .logging_system.logger import ExecutionLogger, excerpt
 from .utils import normalize_url, retry_async, timer, titles_are_near_duplicates
@@ -78,6 +78,15 @@ class TavilyBackend:
             message = str(exc)
             if "429" in message or "rate limit" in message.lower():
                 raise RateLimitError(f"Tavily rate limit: {message}") from exc
+            lowered = message.lower()
+            if (
+                "401" in message
+                or "403" in message
+                or "unauthorized" in lowered
+                or "invalid api key" in lowered
+                or "forbidden" in lowered
+            ):
+                raise ProviderAuthError(f"Tavily rejected the API key: {message}") from exc
             raise SearchError(f"Tavily search failed for {query!r}: {message}") from exc
         return parse_tavily_payload(payload, query)
 
@@ -196,10 +205,10 @@ async def search_all(
 
     deduper = Deduplicator()
     merged: list[SearchResult] = []
-    failures = 0
+    failures: list[Exception] = []
     for query, outcome in outcomes:
         if isinstance(outcome, Exception):
-            failures += 1
+            failures.append(outcome)
             continue
         for result in outcome:
             reason = deduper.check(result)
@@ -230,8 +239,23 @@ async def search_all(
             merged.append(result)
 
     if not merged:
+        # Distinguish "the provider worked and found nothing" from "every query
+        # errored". Reporting an authentication failure as "no sources found"
+        # sends the user to rewrite their question when the real fix is their
+        # API key.
+        if failures:
+            auth = next((e for e in failures if isinstance(e, ProviderAuthError)), None)
+            if auth is not None:
+                raise auth
+            raise SearchError(
+                f"all {len(queries)} searches failed; first error: {failures[0]}",
+                user_message=(
+                    f"Web search failed for every query. The provider reported: "
+                    f"{failures[0]}"
+                ),
+            )
         raise NoResultsError(
-            f"no usable results from {len(queries)} queries ({failures} failed)",
+            f"no usable results from {len(queries)} queries",
             user_message=(
                 "No web sources were found for that question. Try rephrasing it, "
                 "or ask about something with public coverage."

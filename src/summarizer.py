@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .errors import LLMError, RateLimitError
+from .errors import ContextTooLargeError, LLMError, RateLimitError
 from .llm.base import LLMClient, LLMResponse
 from .logging_system import events as E
 from .logging_system.logger import ExecutionLogger
@@ -185,6 +185,8 @@ async def summarise(
             call,
             attempts=3,
             retry_on=(LLMError, RateLimitError),
+            # A too-large prompt fails identically every time: do not retry it.
+            should_retry=lambda exc: not isinstance(exc, ContextTooLargeError),
             retry_after_of=lambda exc: getattr(exc, "retry_after", None),
             on_retry=on_retry,
         )

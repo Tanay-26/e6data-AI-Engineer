@@ -153,7 +153,7 @@ class ResearchAgent:
             notify("planning", "running", "Deciding what to search for")
             stage_start = time.perf_counter()
             plan, plan_response, plan_failure = await create_plan(
-                cleaned, self._llm_client(), max_queries=config.max_queries
+                cleaned, self._llm_client(), max_queries=config.max_queries, logger=logger
             )
             if plan_response is not None:
                 logger.log(

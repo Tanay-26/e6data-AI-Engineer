@@ -111,3 +111,35 @@ def _instant_retry():
         return await retry_async(func, **kwargs)
 
     return wrapper
+
+
+async def test_bad_api_key_is_reported_as_an_auth_error_not_as_no_results(logger):
+    """An invalid key must not tell the user to rephrase their question.
+
+    Regression guard for run_20261202_073855_6368d719, where a deliberately
+    invalid TAVILY_API_KEY surfaced as "No web sources were found for that
+    question" and the real 401 was visible only in the log.
+    """
+    from src.errors import ProviderAuthError
+
+    backend = FakeSearchBackend(error=ProviderAuthError("401 unauthorized"))
+    with pytest.raises(ProviderAuthError) as exc:
+        await search_all(["q"], backend, logger, max_results_per_query=5, max_sources_total=8)
+    assert "API key" in exc.value.user_message
+    assert "rephrase" not in exc.value.user_message.lower()
+
+
+async def test_all_queries_failing_reports_the_provider_error(logger):
+    backend = FakeSearchBackend(error=SearchError("provider exploded"))
+    with pytest.raises(SearchError) as exc:
+        await search_all(["q1", "q2"], backend, logger,
+                         max_results_per_query=5, max_sources_total=8)
+    assert not isinstance(exc.value, NoResultsError)
+    assert "provider exploded" in exc.value.user_message
+
+
+async def test_genuinely_empty_results_still_say_no_sources_found(logger):
+    backend = FakeSearchBackend({"q": []})
+    with pytest.raises(NoResultsError) as exc:
+        await search_all(["q"], backend, logger, max_results_per_query=5, max_sources_total=8)
+    assert "No web sources were found" in exc.value.user_message

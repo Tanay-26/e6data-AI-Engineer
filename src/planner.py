@@ -13,9 +13,11 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from .errors import InputValidationError, LLMError
+from .errors import ContextTooLargeError, InputValidationError, LLMError, RateLimitError
 from .llm.base import LLMClient, LLMResponse
-from .utils import strip_control_chars
+from .logging_system import events as E
+from .logging_system.logger import ExecutionLogger
+from .utils import retry_async, strip_control_chars
 
 MIN_QUESTION_CHARS = 5
 MAX_QUESTION_CHARS = 500
@@ -208,22 +210,61 @@ async def create_plan(
     llm: LLMClient,
     *,
     max_queries: int = 5,
+    logger: ExecutionLogger | None = None,
 ) -> tuple[ResearchPlan, LLMResponse | None, str | None]:
     """Build a research plan.
 
     Returns ``(plan, llm_response, failure_reason)``. ``llm_response`` is None
     and ``failure_reason`` is set when the heuristic fallback was used, so the
     caller can log exactly why.
+
+    The call is retried on transient failures with the same bounded backoff the
+    synthesis step uses. Free-tier providers enforce per-minute limits, and
+    without a retry here a single 429 on the *first* call ends a run that would
+    have succeeded seconds later.
     """
-    try:
-        response = await llm.complete(
+
+    async def call() -> LLMResponse:
+        if logger is not None:
+            logger.log(
+                E.LLM_CALL_STARTED,
+                stage="planning",
+                purpose="Ask the model to turn the question into a research plan",
+                provider=llm.provider,
+                model=llm.model,
+            )
+        return await llm.complete(
             system=PLANNER_SYSTEM_PROMPT,
             user=f"Research question: {question}",
             temperature=0.3,
             max_output_tokens=1024,
             json_mode=True,
         )
-    except LLMError as exc:
+
+    def on_retry(attempt: int, exc: BaseException, delay: float) -> None:
+        if logger is not None:
+            logger.log(
+                E.RATE_LIMIT_HIT if isinstance(exc, RateLimitError) else E.LLM_RETRY,
+                stage="planning",
+                status=E.STATUS_WARNING,
+                purpose=f"Planning attempt {attempt} failed; retrying in {delay:.1f}s",
+                provider=llm.provider,
+                model=llm.model,
+                attempt=attempt,
+                retry_in_seconds=round(delay, 2),
+                error=str(exc),
+            )
+
+    try:
+        response = await retry_async(
+            call,
+            attempts=3,
+            retry_on=(LLMError, RateLimitError),
+            should_retry=lambda exc: not isinstance(exc, ContextTooLargeError),
+            retry_after_of=lambda exc: getattr(exc, "retry_after", None),
+            on_retry=on_retry,
+        )
+    except (LLMError, RateLimitError) as exc:
         return heuristic_plan(question, max_queries), None, f"llm_call_failed: {exc}"
 
     parsed = extract_json_object(response.text)

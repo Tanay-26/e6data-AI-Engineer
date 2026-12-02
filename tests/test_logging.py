@@ -96,7 +96,8 @@ def test_summarise_counts_what_happened(logger):
     logger.log(E.RUN_STARTED, question="q")
     logger.log(E.SEARCH_COMPLETED, query="q")
     logger.log(E.PAGE_RETRIEVED, url="https://a")
-    logger.log(E.PAGE_RETRIEVAL_FAILED, url="https://b", status=E.STATUS_WARNING)
+    logger.log(E.PAGE_RETRIEVAL_FAILED, url="https://b", status=E.STATUS_WARNING,
+               reason="HTTP 403", fallback="search snippet")
     logger.log(E.DUPLICATE_DETECTED, url="https://a", status=E.STATUS_INFO)
     logger.log(E.RUN_COMPLETED, total_duration_ms=100.0)
     logger.close()
@@ -119,3 +120,33 @@ def test_unreadable_log_line_is_reported_not_silently_dropped(tmp_path):
 def test_closing_twice_is_safe(logger):
     logger.close()
     logger.close()
+
+
+def test_stage_times_are_wall_clock_not_a_sum_of_concurrent_work(logger):
+    """Five parallel searches taking 3s must not be reported as 10s."""
+    logger.log(E.RUN_STARTED, question="q")
+    for _ in range(5):
+        logger.log(E.SEARCH_COMPLETED, stage="searching", duration_ms=2000.0, query="q")
+    logger.log(E.RUN_COMPLETED, total_duration_ms=3100.0,
+               stage_ms={"searching": 3000.0})
+    logger.close()
+
+    stats = summarise(read_jsonl(logger.path))
+    assert stats["stage_ms"]["searching"] == 3000.0
+    assert stats["stage_ms"]["searching"] <= stats["total_duration_ms"]
+
+
+def test_fetch_retry_notices_do_not_inflate_the_failure_count(logger):
+    """PAGE_RETRIEVAL_FAILED is emitted per retry as well as per degradation."""
+    logger.log(E.RUN_STARTED, question="q")
+    logger.log(E.PAGE_RETRIEVAL_FAILED, status=E.STATUS_WARNING, url="https://a",
+               attempt=1, error="timeout")                      # a retry notice
+    logger.log(E.PAGE_RETRIEVAL_FAILED, status=E.STATUS_WARNING, url="https://a",
+               reason="timed out after 10s", fallback="search snippet")  # the real one
+    logger.log(E.PAGE_RETRIEVED, url="https://b")
+    logger.log(E.RUN_COMPLETED, total_duration_ms=1.0)
+    logger.close()
+
+    stats = summarise(read_jsonl(logger.path))
+    assert stats["pages_failed"] == 1
+    assert stats["fetch_retries"] == 1

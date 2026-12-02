@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from src.logging_system import events as E
 from src.processor import MIN_RELEVANCE, build_source_block, process_sources, relevance_score
+from src.utils import estimate_tokens
 from tests.conftest import make_fetched
 
 QUESTION = "What are the differences between columnar and row-based storage engines?"
@@ -61,15 +62,51 @@ def test_token_budget_truncates_and_logs_what_was_dropped(logger):
     assert trims and trims[0]["dropped_chars"] > 0
 
 
-def test_budget_exhaustion_drops_later_sources_with_a_reason(logger):
+def test_budget_is_shared_fairly_instead_of_being_eaten_by_the_first_source(logger):
+    """Long early sources must not starve later ones.
+
+    Regression guard for a real run (run_20261202_073226_46e7bd6b) where the
+    top two sources consumed the whole budget and six relevant sources were
+    dropped for no reason other than arriving later in rank order.
+    """
     sources = [
         make_fetched(url=f"https://s{i}.com", title="columnar row storage engines",
                      content="columnar row based storage engines differences " * 500)
         for i in range(4)
     ]
-    kept = process_sources(QUESTION, sources, logger, max_content_tokens=900)
-    assert len(kept) < len(sources)
-    assert any("token budget" in e["reason"] for e in logger.events_of(E.SOURCE_REJECTED))
+    kept = process_sources(QUESTION, sources, logger, max_content_tokens=4000)
+
+    assert len(kept) == 4, "every relevant source should get a share of the budget"
+    shares = [k.used_chars for k in kept]
+    assert max(shares) - min(shares) <= 4, f"shares should be even, got {shares}"
+    assert sum(estimate_tokens(k.content) for k in kept) <= 4000
+    assert not any("token budget" in e.get("reason", "")
+                   for e in logger.events_of(E.SOURCE_REJECTED))
+
+
+def test_short_sources_hand_their_unused_share_to_long_ones(logger):
+    """A source that needs little must not waste its slice of the budget."""
+    short = make_fetched(url="https://short.com", title="columnar row storage engines",
+                         content="columnar row based storage engines differences " * 5)
+    long = make_fetched(url="https://long.com", title="columnar row storage engines",
+                        content="columnar row based storage engines differences " * 500)
+    kept = process_sources(QUESTION, [short, long], logger, max_content_tokens=4000)
+    by_url = {k.url: k for k in kept}
+    assert by_url["https://short.com"].used_chars == by_url["https://short.com"].original_chars
+    # The long source received more than a bare half-share of the budget.
+    assert by_url["https://long.com"].used_chars > 4000 // 2 * 4 * 0.9
+
+
+def test_sources_beyond_the_prompt_cap_are_dropped_with_a_reason(logger):
+    sources = [
+        make_fetched(url=f"https://s{i}.com", title="columnar row storage engines",
+                     content="columnar row based storage engines differences " * 40)
+        for i in range(9)
+    ]
+    kept = process_sources(QUESTION, sources, logger, max_content_tokens=20000, max_sources=6)
+    assert len(kept) == 6
+    assert any("top 6 scoring sources" in e["reason"]
+               for e in logger.events_of(E.SOURCE_REJECTED))
 
 
 def test_content_processed_summary_event_reports_the_numbers(logger):

@@ -52,15 +52,15 @@ class Config:
     gemini_api_key: str = ""
     groq_api_key: str = ""
     llm_provider: str = ""
-    gemini_model: str = "gemini-2.5-flash"
-    groq_model: str = "llama-3.3-70b-versatile"
+    gemini_model: str = "gemini-3.5-flash"
+    groq_model: str = "openai/gpt-oss-120b"
 
     max_results_per_query: int = 5
     max_sources_total: int = 8
     fetch_concurrency: int = 5
     fetch_timeout_seconds: float = 10.0
     pipeline_deadline_seconds: float = 120.0
-    max_content_tokens: int = 12_000
+    max_content_tokens: int = 5_000
     max_queries: int = 5
 
     log_dir: Path = field(default_factory=lambda: Path("logs"))
@@ -83,14 +83,14 @@ class Config:
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
             groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
             llm_provider=provider,
-            gemini_model=os.getenv("GEMINI_MODEL", "").strip() or "gemini-2.5-flash",
-            groq_model=os.getenv("GROQ_MODEL", "").strip() or "llama-3.3-70b-versatile",
+            gemini_model=os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash",
+            groq_model=os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b",
             max_results_per_query=_int_env("MAX_RESULTS_PER_QUERY", 5),
             max_sources_total=_int_env("MAX_SOURCES_TOTAL", 8),
             fetch_concurrency=_int_env("FETCH_CONCURRENCY", 5),
             fetch_timeout_seconds=_float_env("FETCH_TIMEOUT_SECONDS", 10.0),
             pipeline_deadline_seconds=_float_env("PIPELINE_DEADLINE_SECONDS", 120.0),
-            max_content_tokens=_int_env("MAX_CONTENT_TOKENS", 12_000),
+            max_content_tokens=_int_env("MAX_CONTENT_TOKENS", 5_000),
             log_dir=Path(os.getenv("LOG_DIR", "").strip() or "logs"),
         )
         cfg.validate_bounds()
@@ -123,10 +123,13 @@ class Config:
         if self.llm_provider == "groq" and self.groq_api_key:
             return "groq"
         if not self.llm_provider:
-            if self.gemini_api_key:
-                return "gemini"
+            # Groq first when both keys are present: verified fast and available
+            # on 2026-12-02, while the Gemini free endpoint was returning 503
+            # "high demand". Set LLM_PROVIDER to override.
             if self.groq_api_key:
                 return "groq"
+            if self.gemini_api_key:
+                return "gemini"
         return ""
 
     @property

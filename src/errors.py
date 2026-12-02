@@ -43,6 +43,20 @@ class SearchError(AgentError):
     user_message = "Web search failed."
 
 
+class ProviderAuthError(SearchError):
+    """The search provider rejected our credentials (401/403).
+
+    Separated from ``NoResultsError`` because the two need opposite responses:
+    one means "rephrase the question", the other means "fix your API key".
+    """
+
+    code = "provider_auth_error"
+    user_message = (
+        "The search provider rejected the API key. Check TAVILY_API_KEY in .env "
+        "— get a fresh key at https://app.tavily.com/home."
+    )
+
+
 class NoResultsError(SearchError):
     """Search succeeded but produced zero usable sources."""
 
@@ -62,6 +76,21 @@ class LLMError(AgentError):
 
     code = "llm_error"
     user_message = "The language model did not respond."
+
+
+class ContextTooLargeError(LLMError):
+    """The prompt exceeds what the provider will accept in one request.
+
+    Distinct from ``RateLimitError``: waiting does not help, so this is never
+    retried. Lower ``MAX_CONTENT_TOKENS`` or use a provider with a larger
+    per-request allowance.
+    """
+
+    code = "context_too_large"
+    user_message = (
+        "The retrieved content was too large for the model's per-request limit. "
+        "Lower MAX_CONTENT_TOKENS in .env and try again."
+    )
 
 
 class RateLimitError(AgentError):

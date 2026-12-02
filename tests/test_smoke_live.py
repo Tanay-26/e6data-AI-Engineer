@@ -58,7 +58,9 @@ async def test_live_llm_responds(live_config):
     client = build_llm_client(live_config)
     response = await client.complete(
         system="Answer in exactly one word.", user="What colour is a clear midday sky?",
-        max_output_tokens=64,
+        # Large enough for a reasoning model: gpt-oss spends output budget on
+        # hidden reasoning before emitting content.
+        max_output_tokens=512,
     )
     assert response.text
     assert response.model
