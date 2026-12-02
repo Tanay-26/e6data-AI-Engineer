@@ -17,7 +17,12 @@ from src.logging_system.reporter import read_jsonl, render_report, summarise
 
 
 def _runs(runs_dir: Path) -> list[Path]:
-    return sorted(runs_dir.glob("run_*.jsonl"), reverse=True)
+    """Every run log in a directory, newest first.
+
+    Globs ``*.jsonl`` rather than ``run_*.jsonl`` so that curated sample
+    directories, whose files carry a prefix like ``T02_run_...``, work too.
+    """
+    return sorted(runs_dir.glob("*.jsonl"), reverse=True)
 
 
 def list_runs(runs_dir: Path, *, only_failed: bool, limit: int) -> int:
