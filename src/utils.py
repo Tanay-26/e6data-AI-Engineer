@@ -32,8 +32,10 @@ def strip_control_chars(text: str) -> str:
 def normalize_url(url: str) -> str:
     """Return a canonical form of ``url`` for deduplication.
 
-    Lowercases scheme/host, drops ``www.``, fragments, tracking parameters and
-    a trailing slash, and sorts the remaining query parameters.
+    Canonicalises the scheme to ``https``, lowercases the host, drops ``www.``,
+    fragments, tracking parameters and a trailing slash, and sorts the remaining
+    query parameters. The scheme is collapsed because ``http://x/a`` and
+    ``https://x/a`` are the same document for deduplication purposes.
     """
     if not url:
         return ""
@@ -53,7 +55,7 @@ def normalize_url(url: str) -> str:
         if k.lower() not in TRACKING_PARAMS
     ]
     path = parts.path.rstrip("/") or "/"
-    return urlunsplit((parts.scheme.lower(), host, path, urlencode(sorted(query)), ""))
+    return urlunsplit(("https", host, path, urlencode(sorted(query)), ""))
 
 
 def title_fingerprint(title: str) -> str:
