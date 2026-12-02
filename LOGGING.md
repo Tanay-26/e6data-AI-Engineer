@@ -64,8 +64,21 @@ HTML. Content is stored as a length plus a bounded 500-character excerpt. See
 
 ## Example JSONL lines
 
-Real lines, from the runs recorded in [VERIFICATION.md](VERIFICATION.md). See
-that file for complete, unedited traces.
+Real, unedited lines from `run_20261202_073707_fdb2ba52` (only the `plan`
+arrays are shortened, marked below). The full trace is in
+[VERIFICATION.md](VERIFICATION.md).
+
+```json
+{"execution_id": "run_20261202_073707_fdb2ba52", "timestamp": "2026-12-02T13:07:09.282878+05:30", "event": "LLM_CALL_COMPLETED", "step": 4, "status": "ok", "stage": "planning", "purpose": "The model returned the research plan", "duration_ms": 1188.23, "provider": "groq", "model": "openai/gpt-oss-120b", "latency_ms": 1188.23, "retries": 0, "model_resolution": "", "prompt_tokens": 332, "completion_tokens": 390, "total_tokens": 722, "estimated_cost_usd": null, "cost_note": "no verified published price recorded for groq:openai/gpt-oss-120b"}
+{"execution_id": "run_20261202_073707_fdb2ba52", "timestamp": "2026-12-02T13:07:09.283088+05:30", "event": "PLAN_CREATED", "step": 5, "status": "ok", "stage": "planning", "purpose": "The agent decided what to look for and which searches to run", "duration_ms": 1348.31, "plan": {"interpretation": "User wants to know the key differences between columnar and row\u2011based database storage engines", "information_needed": ["definition of columnar storage engine", "definition of row\u2011based storage engine"], "search_queries": ["columnar vs row database storage engine differences", "row-oriented vs column-oriented database performance"], "source_types": ["technical articles from reputable tech 
+{"execution_id": "run_20261202_073707_fdb2ba52", "timestamp": "2026-12-02T13:07:11.044618+05:30", "event": "SEARCH_COMPLETED", "step": 11, "status": "ok", "stage": "searching", "purpose": "The search provider returned results for: columnar vs row database storage engine differences", "duration_ms": 1691.98, "query": "columnar vs row database storage engine differences", "result_count": 5, "urls": ["https://hevoacademy.com?p=3660", "https://www.fivetran.com/learn/columnar-database-vs-row-database", "https://tacnode.io/glossary/columnar-database", "http://clickhouse.com/resources/engineering/row-vs-column-database", "https://clickhouse.com/resources/engineering/row-vs-column-database"]}
+{"execution_id": "run_20261202_073707_fdb2ba52", "timestamp": "2026-12-02T13:07:12.871010+05:30", "event": "PAGE_RETRIEVAL_FAILED", "step": 40, "status": "warning", "stage": "fetching", "purpose": "Could not read https://hevoacademy.com?p=3660; falling back to the search snippet", "duration_ms": 514.12, "url": "https://hevoacademy.com?p=3660", "title": "Columnar vs Row Database: What You Need to Know", "http_status": null, "reason": "ConnectError: [Errno 8] nodename nor servname provided, or not known", "fallback": "search snippet", "snippet_length": 829}
+{"execution_id": "run_20261202_073707_fdb2ba52", "timestamp": "2026-12-02T13:07:12.952543+05:30", "event": "PAGE_RETRIEVED", "step": 42, "status": "ok", "stage": "fetching", "purpose": "Read the page and extracted its main text: Row vs Column Databases: Key Differences | ClickHouse", "duration_ms": 595.04, "url": "http://clickhouse.com/resources/engineering/row-vs-column-database", "final_url": "https://clickhouse.com/resources/engineering/row-vs-column-database", "title": "Row vs Column Databases: Key Differences | ClickHouse", "http_status": 200, "content_type": "text/html", "content_length": 9237, "page_bytes": 421134, "truncated": false, "content_excerpt": "See columnar speed on your own
+{"execution_id": "run_20261202_073707_fdb2ba52", "timestamp": "2026-12-02T13:07:20.869234+05:30", "event": "CITATION_VERIFIED", "step": 62, "status": "ok", "stage": "verifying", "purpose": "Every citation in the answer matches a source retrieved in this run", "cited": [1, 2, 3, 4, 5, 6], "sources_available": [1, 2, 3, 4, 5, 6], "retrieved_but_uncited": []}
+```
+
+(The `information_needed` and `search_queries` arrays above are truncated to
+two entries each for width; everything else is verbatim.)
 
 ## Reading a log
 

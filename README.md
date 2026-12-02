@@ -32,14 +32,14 @@ Verified from a clean virtual environment on Python 3.12.10 (macOS) — see
 | `TAVILY_API_KEY` | Web search | **Yes** | <https://app.tavily.com/home> — free tier, 1,000 credits/month, no card |
 | `GEMINI_API_KEY` | LLM (planning + synthesis) | One of the two | <https://aistudio.google.com/apikey> — free tier |
 | `GROQ_API_KEY` | LLM (alternative provider) | One of the two | <https://console.groq.com/keys> — free tier |
-| `LLM_PROVIDER` | `gemini` or `groq`; defaults to whichever key is present | No | — |
+| `LLM_PROVIDER` | `gemini` or `groq`; Groq is preferred when both keys are present | No | — |
 | `GEMINI_MODEL` / `GROQ_MODEL` | Override the model ID | No | — |
 | `MAX_RESULTS_PER_QUERY` | Results requested per search (default 5) | No | — |
 | `MAX_SOURCES_TOTAL` | Hard cap on sources per run (default 8) | No | — |
 | `FETCH_CONCURRENCY` | Pages fetched at once (default 5) | No | — |
 | `FETCH_TIMEOUT_SECONDS` | Per-page timeout (default 10) | No | — |
 | `PIPELINE_DEADLINE_SECONDS` | Whole-run deadline (default 120) | No | — |
-| `MAX_CONTENT_TOKENS` | Content budget for the synthesis prompt (default 12,000) | No | — |
+| `MAX_CONTENT_TOKENS` | Content budget for the synthesis prompt (default 5,000 — sized for the Groq free tier's verified 8,000 tokens/minute) | No | — |
 | `LOG_DIR` | Where logs are written (default `logs`) | No | — |
 
 **Without keys the app still starts.** It shows a banner naming the missing key
@@ -69,7 +69,7 @@ with no keys at all.
                  ▼
           ┌──────────────┐
           │  Processing  │  relevance score → reject + log reason
-          └──────┬───────┘  sanitise injections → token budget → trim + log
+          └──────┬───────┘  sanitise injections → fair per-source budget → trim + log
                  ▼
           ┌──────────────┐
           │  Synthesis   │  1 LLM call; sources fenced as untrusted DATA
@@ -168,6 +168,13 @@ Honest list, not marketing:
 * **One search provider.** If Tavily is down, the run fails; there is no
   automatic failover to a second provider.
 * **No cross-run caching in Phase 1.** Identical questions re-run everything.
+* **Free-tier token limits bound the evidence.** The Groq free tier allows
+  8,000 tokens per minute (verified 2026-12-02), so the content budget is
+  5,000 tokens across at most 6 sources. Raise `MAX_CONTENT_TOKENS` if your
+  provider allows more.
+* **Near-duplicate articles on the same site can both survive.** Dedup catches
+  identical normalised URLs and near-identical titles, but the same piece
+  published at two URLs with different titles gets through.
 * **Prompt-injection defence is layered, not absolute.** Content is fenced,
   instruction-like text is neutralised and the system prompt forbids obeying
   pages — but a sufficiently novel phrasing could still influence the model.

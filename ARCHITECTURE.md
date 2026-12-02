@@ -65,6 +65,14 @@ the UI and the Sources list so the reader knows the evidence is thinner.
 will 403, time out or be JS-only. Losing the run over one unreachable page
 would be the wrong trade; losing one source and saying so is the right one.
 
+**Why the token budget is shared evenly.** Handing each source whatever budget
+remained, in rank order, let the first one or two long pages consume all of it:
+a real run (`run_20261202_073226_46e7bd6b`) kept 2 of 8 relevant sources, and
+every drop was budget-driven rather than relevance-driven. The budget is now
+divided evenly across the top `MAX_SOURCES_IN_PROMPT` (6) sources, and the share
+short sources do not use is redistributed to longer ones. The same question
+then kept 6 sources.
+
 **Why relevance scoring is deterministic.** An LLM relevance call per source
 would roughly triple the LLM cost of a run for a coarse keep/drop decision.
 The keyword-coverage score is cheap, reproducible from the log, and its
