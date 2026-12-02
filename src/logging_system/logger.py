@@ -62,7 +62,15 @@ def redact(value: Any, *, _depth: int = 0) -> Any:
     if isinstance(value, dict):
         out: dict[str, Any] = {}
         for key, item in value.items():
-            if isinstance(key, str) and _SECRET_KEY_PATTERN.search(key):
+            # Only string values can carry a credential. Booleans and numbers
+            # under names like ``tavily_api_key_present`` or
+            # ``max_content_tokens`` are diagnostics, and redacting them would
+            # throw away the information the log exists to provide.
+            if (
+                isinstance(key, str)
+                and _SECRET_KEY_PATTERN.search(key)
+                and isinstance(item, str)
+            ):
                 out[key] = REDACTED
             else:
                 out[key] = redact(item, _depth=_depth + 1)
