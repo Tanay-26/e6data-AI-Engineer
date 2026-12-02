@@ -5,6 +5,8 @@ trafilatura==2.4.0
 tavily-python==0.8.5
 google-genai==3.6.1
 groq==1.7.0
+# OpenAI-compatible client, used for OpenRouter (not for OpenAI itself)
+openai==3.62.2
 pydantic-settings==2.16.3
 python-dotenv==1.2.4
 

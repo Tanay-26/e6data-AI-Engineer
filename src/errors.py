@@ -93,6 +93,32 @@ class ContextTooLargeError(LLMError):
     )
 
 
+class LLMAuthError(LLMError):
+    """The model provider rejected our credentials (401/403).
+
+    Kept distinct from ``RateLimitError`` because the two demand opposite
+    responses: a rate limit is temporary and worth falling back over, a bad key
+    is permanent and must be surfaced to the user instead of silently hidden
+    behind another provider.
+    """
+
+    code = "llm_auth_error"
+    user_message = (
+        "The model provider rejected the API key. Check the key for your "
+        "configured LLM_PROVIDER in .env."
+    )
+
+
+class AllProvidersFailed(LLMError):
+    """Every configured provider failed; carries what each one said."""
+
+    code = "all_providers_failed"
+    user_message = (
+        "Every configured model provider failed. Check the execution log for "
+        "what each one reported."
+    )
+
+
 class RateLimitError(AgentError):
     """A provider returned HTTP 429."""
 

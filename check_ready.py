@@ -48,6 +48,10 @@ async def main() -> int:
         print(f"✘ missing keys: {', '.join(missing)}  → see .env")
         return 1
     print(f"✔ keys present     provider={config.active_provider} model={config.active_model}")
+    if config.fallback_providers:
+        print(f"✔ fallback chain   {' → '.join([config.active_provider] + config.fallback_providers)}")
+    else:
+        print("! fallback chain   none — only one LLM provider has a key")
     print(f"✔ content budget   {config.effective_content_budget} tokens "
           f"(provider ceiling {config.provider_token_limit})")
 

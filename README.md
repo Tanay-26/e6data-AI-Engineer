@@ -30,10 +30,13 @@ Verified from a clean virtual environment on Python 3.12.10 (macOS) — see
 | Variable | Purpose | Required? | Where to get it |
 |---|---|---|---|
 | `TAVILY_API_KEY` | Web search | **Yes** | <https://app.tavily.com/home> — free tier, 1,000 credits/month, no card |
-| `GEMINI_API_KEY` | LLM (planning + synthesis) | One of the two | <https://aistudio.google.com/apikey> — free tier |
-| `GROQ_API_KEY` | LLM (alternative provider) | One of the two | <https://console.groq.com/keys> — free tier |
-| `LLM_PROVIDER` | `gemini` or `groq`; Groq is preferred when both keys are present | No | — |
-| `GEMINI_MODEL` / `GROQ_MODEL` | Override the model ID | No | — |
+| `GEMINI_API_KEY` | LLM (planning + synthesis) | One of the three | <https://aistudio.google.com/apikey> — free tier |
+| `GROQ_API_KEY` | LLM (alternative provider) | One of the three | <https://console.groq.com/keys> — free tier |
+| `OPENROUTER_API_KEY` | LLM (alternative provider) | One of the three | <https://openrouter.ai/keys> — free models available |
+| `LLM_PROVIDER` | `groq`, `openrouter` or `gemini`. If unset, the first of those with a key is used | No | — |
+| `GEMINI_MODEL` / `GROQ_MODEL` / `OPENROUTER_MODEL` | Override the model ID | No | — |
+| `OPENROUTER_BASE_URL` | Defaults to `https://openrouter.ai/api/v1` | No | — |
+| `ENABLE_PROVIDER_FALLBACK` | Try another configured provider on a rate limit or outage (default `true`) | No | — |
 | `MAX_RESULTS_PER_QUERY` | Results requested per search (default 5) | No | — |
 | `MAX_SOURCES_TOTAL` | Hard cap on sources per run (default 8) | No | — |
 | `FETCH_CONCURRENCY` | Pages fetched at once (default 5) | No | — |
@@ -43,6 +46,44 @@ Verified from a clean virtual environment on Python 3.12.10 (macOS) — see
 | `PROVIDER_TOKEN_LIMIT` | The provider's per-minute token ceiling (default 8,000 — verified for the Groq free tier). The effective budget is this minus the output reserve. | No | — |
 | `OUTPUT_RESERVE_TOKENS` | Tokens held back for the answer (default 3,200, derived from measured maxima) | No | — |
 | `LOG_DIR` | Where logs are written (default `logs`) | No | — |
+
+### Which providers are required
+
+**Tavily is required** — there is no alternative search provider. For the LLM
+you need **at least one** of Groq, OpenRouter or Gemini; the rest are optional
+and become automatic fallbacks.
+
+### Using OpenRouter
+
+1. Get a key at <https://openrouter.ai/keys>.
+2. Paste it into `.env` after `OPENROUTER_API_KEY=` — nothing else to edit.
+3. Optionally set `LLM_PROVIDER=openrouter` to make it the primary provider.
+   Otherwise it is used as a fallback when another provider is rate-limited.
+4. Restart the app.
+
+The configured model is **`google/gemma-4-31b-it:free`**, chosen because on
+2026-12-02 it appeared in OpenRouter's live `/api/v1/models` catalogue as
+zero-priced with a 262k context window, and because it advertises
+`response_format` support, which the planning step's JSON mode needs. Override
+it with `OPENROUTER_MODEL`.
+
+### Provider fallback
+
+If more than one LLM key is present, the others become fallbacks, tried in the
+order `groq → openrouter → gemini`. A fallback happens **only** for temporary
+failures — rate limits, exhausted quotas, upstream 5xx. It never happens for a
+rejected API key or a malformed request, because another provider would not fix
+either, and hiding a bad key behind a second provider turns a fixable error
+into a mystery. Each provider is tried at most once per call, so no loop is
+possible. Every switch is written to the log as `PROVIDER_FALLBACK` and shown
+in the UI.
+
+**When a free quota runs out:** the provider returns a rate-limit error and the
+agent moves to the next configured provider. If every provider is exhausted the
+run fails with `AllProvidersFailed`, listing what each one reported. Free tiers
+are genuinely small — Groq's is 8,000 tokens/minute and 200,000/day, and
+OpenRouter's free models have their own daily caps — so a long batch can
+exhaust them all.
 
 **Without keys the app still starts.** It shows a banner naming the missing key
 and where to get it, and disables the Research button. The test suite passes

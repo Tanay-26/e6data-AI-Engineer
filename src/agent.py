@@ -17,7 +17,7 @@ from typing import Any
 from .config import Config
 from .errors import AgentError, DeadlineExceeded, InputValidationError
 from .fetcher import FetchedSource, fetch_all
-from .llm import build_llm_client
+from .llm import FallbackLLMClient, build_llm_client
 from .llm.base import LLMClient
 from .logging_system import events as E
 from .logging_system.logger import ExecutionLogger
@@ -59,6 +59,11 @@ class RunResult:
     #: as too large and the agent shortened the content and retried.
     context_scale: float = 1.0
     content_tokens_sent: int = 0
+    #: The provider that actually served the synthesis call.
+    provider_used: str = ""
+    model_used: str = ""
+    #: Providers skipped because they were temporarily unavailable.
+    fallback_from: list[str] = field(default_factory=list)
 
 
 class ResearchAgent:
@@ -110,10 +115,37 @@ class ResearchAgent:
                 self._search = None
             self._client_loop_id = loop_id
 
-    def _llm_client(self) -> LLMClient:
+    def _llm_client(self, logger: "ExecutionLogger | None" = None) -> LLMClient:
         if self._llm is None:
             self._llm = build_llm_client(self.config)
+        if logger is not None:
+            self._attach_fallback_logging(self._llm, logger)
         return self._llm
+
+    @staticmethod
+    def _attach_fallback_logging(client: LLMClient, logger: "ExecutionLogger") -> None:
+        """Record every provider switch in this run's log."""
+        if not isinstance(client, FallbackLLMClient):
+            return
+
+        def record(info: dict[str, Any]) -> None:
+            logger.log(
+                E.PROVIDER_FALLBACK,
+                status=E.STATUS_WARNING,
+                purpose=(
+                    f"{info['from_provider']} was temporarily unavailable; "
+                    f"switching to {info['to_provider']}"
+                ),
+                from_provider=info["from_provider"],
+                from_model=info["from_model"],
+                to_provider=info["to_provider"],
+                to_model=info["to_model"],
+                reason=info["reason"],
+                error=info["error"],
+                attempt=info["attempt"],
+            )
+
+        client.on_fallback = record
 
     def _search_backend(self) -> SearchBackend:
         if self._search is None:
@@ -198,7 +230,7 @@ class ResearchAgent:
             try:
                 plan, plan_response, plan_failure = await asyncio.wait_for(
                     create_plan(
-                        cleaned, self._llm_client(),
+                        cleaned, self._llm_client(logger),
                         max_queries=config.max_queries, logger=logger,
                     ),
                     timeout=max(5.0, deadline - time.perf_counter()),
@@ -308,7 +340,7 @@ class ResearchAgent:
             stage_start = time.perf_counter()
             try:
                 summary = await asyncio.wait_for(
-                    summarise(cleaned, processed, self._llm_client(), logger),
+                    summarise(cleaned, processed, self._llm_client(logger), logger),
                     timeout=max(10.0, deadline - time.perf_counter()),
                 )
             except asyncio.TimeoutError as exc:
@@ -342,6 +374,9 @@ class ResearchAgent:
             )
 
             usage = summary.llm_response
+            result.provider_used = usage.provider
+            result.model_used = usage.model
+            result.fallback_from = list((usage.raw_meta or {}).get("fallback_from") or [])
             result.prompt_tokens = usage.prompt_tokens
             result.completion_tokens = usage.completion_tokens
             result.total_tokens = usage.total_tokens
@@ -373,6 +408,9 @@ class ResearchAgent:
                 citation_warnings=result.citation_warnings,
                 context_scale=result.context_scale,
                 content_tokens_sent=result.content_tokens_sent,
+                provider_used=result.provider_used,
+                model_used=result.model_used,
+                fallback_from=result.fallback_from,
                 answer_chars=len(result.answer),
                 final_answer=result.answer,
                 stage_ms={k: round(v, 2) for k, v in stage_ms.items()},

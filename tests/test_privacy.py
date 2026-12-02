@@ -36,7 +36,9 @@ def test_credential_shaped_keys_are_redacted(key):
 @pytest.mark.parametrize(
     "secret",
     ["tvly-abc123def456ghi", "AIzaSyA1234567890abcdefghijklmno",
-     "gsk_abcdefghijklmnopqrstuvwxyz12", "sk-abcdefghijklmnopqrstuvwxyz12"],
+     "gsk_abcdefghijklmnopqrstuvwxyz12", "sk-abcdefghijklmnopqrstuvwxyz12",
+     # OpenRouter keys contain hyphens, which an earlier pattern did not match.
+     "sk-or-v1-abcdefghijklmnopqrstuvwxyz123456"],
 )
 def test_key_shaped_values_are_scrubbed_wherever_they_appear(secret):
     out = redact({"note": f"the error was: invalid key {secret} supplied"})

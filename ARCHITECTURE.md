@@ -18,7 +18,7 @@
 | `src/fetcher.py` | Bounded concurrent fetch + content extraction | decide relevance |
 | `src/processor.py` | Scoring, injection sanitising, token budgeting | call the model |
 | `src/summarizer.py` | Synthesis prompt, output contract, citation verification | pick sources |
-| `src/llm/` | `LLMClient` interface + Gemini/Groq adapters | know about research |
+| `src/llm/` | `LLMClient` interface + Gemini/Groq/OpenRouter adapters and the fallback chain | know about research |
 | `src/logging_system/` | Events, JSONL writer with redaction, report renderer | — |
 | `src/config.py` | Env loading, validation, secret-safe description | log secrets |
 
@@ -103,6 +103,20 @@ model, latency, retry count, token usage and estimated cost.
   all come from `utils.retry_async`. Two retry layers would hide attempts from
   the log.
 
+### Provider fallback
+
+`FallbackLLMClient` wraps an ordered chain of adapters. On a failure it asks
+`is_temporary()` whether another provider is worth trying: rate limits, quota
+exhaustion and upstream 5xx say yes; `LLMAuthError`, `ContextTooLargeError` and
+any non-`LLMError` exception (which means a bug here, not there) say no. Each
+provider is attempted **at most once per call**, so the chain terminates by
+construction — per-provider retries with backoff still happen one level up in
+`utils.retry_async`, which keeps the two concerns separate.
+
+The chain is built per run, so the `on_fallback` callback can write a
+`PROVIDER_FALLBACK` event into that run's log with the provider, model, reason
+and error — never the key.
+
 ## 5. Logging design
 
 The brief says "a log a stranger could follow". That drove three decisions:
@@ -164,7 +178,9 @@ A whole-run deadline (`PIPELINE_DEADLINE_SECONDS`) wraps the fetch stage in
 | Agent framework | None — plain modules | LangChain, LlamaIndex, CrewAI | The pipeline is a fixed 6-stage flow, not open-ended tool choice. A framework would hide exactly what is graded: the tool calls and their logs |
 | Search | Tavily | Brave, SerpAPI, DuckDuckGo (`ddgs`), raw scraping | Built for agents: clean snippets + URLs, free tier, no key-less rate-limit lottery. `ddgs` needs no key but is heavily rate-limited, which would poison the Phase 2 timings |
 | Page fetch | `httpx` async + `trafilatura` | `requests` + readability; Playwright | httpx gives real async for bounded concurrency; trafilatura beats readability on boilerplate removal. Playwright would render JS pages but adds a browser download to a three-command setup |
-| LLM | Interface + Gemini/Groq adapters | A single hardcoded provider | Free tiers change and rate-limit differently; the interface also makes the LLM trivially fakeable in tests |
+| LLM | Interface + Gemini/Groq/OpenRouter adapters | A single hardcoded provider | Free tiers change and rate-limit differently; the interface also makes the LLM trivially fakeable in tests |
+| OpenRouter client | Official `openai` SDK pointed at `openrouter.ai/api/v1` | Hand-rolled `httpx` calls | OpenRouter is OpenAI-compatible by design; the SDK already handles auth, serialisation and typed errors. Hand-rolling would re-implement that and drift |
+| Fallback trigger | Only temporary errors (429, quota, 5xx) | Falling back on any exception | A rejected key or malformed request fails identically on the next provider. Falling back would convert a loud, fixable error into a silent one and burn a second quota doing it |
 | Planning output | JSON mode + repair + heuristic fallback | Trusting JSON mode; a retry loop | Models still emit fenced or trailing-comma JSON. Three layers mean a garbled plan degrades the queries instead of failing the run |
 | Relevance | Deterministic keyword coverage | An LLM call per source; embeddings | ~3x cost for a coarse decision; embeddings add a model and a dependency for marginal gain at 8 sources |
 | Citations | Programmatic verification after generation | Trusting the model; asking it to self-check | Self-reported checks fail silently. Verification is deterministic, logged, and surfaced as a UI warning |

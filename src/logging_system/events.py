@@ -30,6 +30,7 @@ CITATION_VERIFIED: Final = "CITATION_VERIFIED"
 CITATION_MISMATCH: Final = "CITATION_MISMATCH"
 SUMMARY_GENERATED: Final = "SUMMARY_GENERATED"
 CONTEXT_REDUCED: Final = "CONTEXT_REDUCED"
+PROVIDER_FALLBACK: Final = "PROVIDER_FALLBACK"
 RUN_COMPLETED: Final = "RUN_COMPLETED"
 RUN_FAILED: Final = "RUN_FAILED"
 
@@ -42,7 +43,7 @@ ALL_EVENTS: Final[frozenset[str]] = frozenset(
         PAGE_RETRIEVAL_FAILED, CONTENT_PROCESSED, LLM_CALL_STARTED,
         LLM_CALL_COMPLETED, LLM_CALL_FAILED, LLM_RETRY, RATE_LIMIT_HIT,
         CITATION_VERIFIED, CITATION_MISMATCH, SUMMARY_GENERATED,
-        CONTEXT_REDUCED, RUN_COMPLETED, RUN_FAILED,
+        CONTEXT_REDUCED, PROVIDER_FALLBACK, RUN_COMPLETED, RUN_FAILED,
     }
 )
 
@@ -87,6 +88,7 @@ EVENT_DESCRIPTIONS: Final[dict[str, str]] = {
     CITATION_MISMATCH: "A citation did not match any source retrieved in this run.",
     SUMMARY_GENERATED: "The final structured summary was produced.",
     CONTEXT_REDUCED: "The prompt was too large for the provider, so the agent shortened the retrieved content and tried again.",
+    PROVIDER_FALLBACK: "One model provider was temporarily unavailable, so the agent switched to the next configured provider.",
     RUN_COMPLETED: "The run finished successfully.",
     RUN_FAILED: "The run ended with an error.",
 }

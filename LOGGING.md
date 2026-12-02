@@ -53,6 +53,7 @@ Event-specific fields are added on top; see the catalogue.
 | `CITATION_VERIFIED` | All `[n]` markers check out | `cited`, `sources_available`, `retrieved_but_uncited` |
 | `CITATION_MISMATCH` | A `[n]` has no matching source | `invalid_citations`, `cited`, `sources_available` |
 | `CONTEXT_REDUCED` | *(Phase 2)* The provider rejected the request as too large, so the content was shortened and the call retried | `attempt`, `scale`, `content_tokens_before`, `content_tokens_after`, `sources_kept`, `provider_error` |
+| `PROVIDER_FALLBACK` | *(OpenRouter integration)* A provider was temporarily unavailable, so the next configured one was used | `from_provider`, `from_model`, `to_provider`, `to_model`, `reason`, `error`, `attempt` |
 | `SUMMARY_GENERATED` | The answer is assembled | `answer_chars`, `sources_listed`, `citations_valid`, `citations_invalid` |
 | `RUN_COMPLETED` | Success | `total_duration_ms`, `sources_used`, `final_answer`, `stage_ms` |
 | `RUN_FAILED` | Failure | `total_duration_ms`, `error_type`, `error`, `user_message`, `stage_ms` |
@@ -107,6 +108,9 @@ python view_logs.py <execution_id>      # the full readable report
      extraction — different problems with different fixes.
    * **Answer cites something odd?** Look for `CITATION_MISMATCH`, which lists
      the invalid numbers against the sources that were actually available.
+   * **Answer came from an unexpected model?** Look for `PROVIDER_FALLBACK`.
+     It names the provider that failed, why, and which one took over. The
+     `RUN_COMPLETED` event also carries `provider_used` and `fallback_from`.
    * **Slow run?** The `TIME PER STAGE` block at the top of the report shows
      where the time went without reading the trace.
    * **Truncated evidence?** A `CONTENT_PROCESSED` event with `dropped_chars`

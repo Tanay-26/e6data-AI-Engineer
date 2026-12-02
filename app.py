@@ -86,12 +86,29 @@ def render_missing_keys(config: Config) -> None:
 
 def render_result(result: RunResult) -> None:
     if result.status != "completed":
-        st.error(f"**The run did not finish.** {result.error}")
+        if result.error_type in ("LLMAuthError", "ProviderAuthError"):
+            st.error(
+                f"**An API key was rejected.** {result.error}\n\n"
+                f"Fix the key in `.env`, then restart the app. The agent did not "
+                f"fall back to another provider, because a rejected key is a "
+                f"configuration problem rather than a temporary outage."
+            )
+        else:
+            st.error(f"**The run did not finish.** {result.error}")
         st.caption(
             f"Execution ID `{result.execution_id}` — the full trace is in "
             f"`{result.log_path}`."
         )
         return
+
+    if result.fallback_from:
+        st.info(
+            f"**Provider fallback.** "
+            f"`{'`, `'.join(result.fallback_from)}` was temporarily unavailable, so "
+            f"**{result.provider_used}** (`{result.model_used}`) answered instead. "
+            f"The run completed normally — see the execution log for what the first "
+            f"provider reported."
+        )
 
     if result.context_scale < 1.0:
         st.info(
@@ -130,6 +147,13 @@ def render_result(result: RunResult) -> None:
             st.markdown(f"**Execution ID:** `{result.execution_id}`")
             st.markdown(f"**Total duration:** {result.duration_ms / 1000:.2f}s")
             st.markdown(f"**Sources used:** {len(result.sources)}")
+            if result.provider_used:
+                st.markdown(
+                    f"**Answered by:** {result.provider_used} "
+                    f"(`{result.model_used}`)"
+                    + (f" — after {', '.join(result.fallback_from)} was unavailable"
+                       if result.fallback_from else "")
+                )
             st.markdown(
                 f"**Context sent:** {result.content_tokens_sent:,} tokens"
                 + ("" if result.context_scale >= 1.0
@@ -170,6 +194,10 @@ with st.sidebar:
     st.header("Settings")
     st.caption(f"LLM provider: **{config.active_provider or 'none configured'}**")
     st.caption(f"Model: `{config.active_model or 'none'}`")
+    if config.fallback_providers:
+        st.caption(f"Fallback: {' → '.join(config.fallback_providers)}")
+    elif config.active_provider:
+        st.caption("Fallback: none configured")
     max_sources = st.slider("Max sources", 3, 15, config.max_sources_total)
     timeout = st.slider("Per-page timeout (s)", 5, 30, int(config.fetch_timeout_seconds))
     st.divider()

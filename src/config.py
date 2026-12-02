@@ -19,7 +19,11 @@ KEY_SOURCES: dict[str, str] = {
     "TAVILY_API_KEY": "https://app.tavily.com/home (free, 1,000 credits/month)",
     "GEMINI_API_KEY": "https://aistudio.google.com/apikey (free tier)",
     "GROQ_API_KEY": "https://console.groq.com/keys (free tier)",
+    "OPENROUTER_API_KEY": "https://openrouter.ai/keys (free models available)",
 }
+
+#: Providers in the order they are tried when falling back.
+PROVIDER_ORDER: tuple[str, ...] = ("groq", "openrouter", "gemini")
 
 _SECRET_SUFFIXES = ("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
 
@@ -32,6 +36,17 @@ def _int_env(name: str, default: int) -> int:
         return int(raw)
     except ValueError as exc:
         raise ConfigError(f"{name} must be an integer, got {raw!r}") from exc
+
+
+def _bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise ConfigError(f"{name} must be true or false, got {raw!r}")
 
 
 def _float_env(name: str, default: float) -> float:
@@ -51,9 +66,17 @@ class Config:
     tavily_api_key: str = ""
     gemini_api_key: str = ""
     groq_api_key: str = ""
+    openrouter_api_key: str = ""
     llm_provider: str = ""
     gemini_model: str = "gemini-3.5-flash"
     groq_model: str = "openai/gpt-oss-120b"
+    #: Verified present in OpenRouter's live /api/v1/models catalogue on
+    #: 2026-12-02: zero-priced, 262k context, 32k max output, and it supports
+    #: ``response_format`` which the planner's JSON mode needs.
+    openrouter_model: str = "google/gemma-4-31b-it:free"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    #: Try the other configured providers when one is temporarily unavailable.
+    enable_provider_fallback: bool = True
 
     max_results_per_query: int = 5
     max_sources_total: int = 8
@@ -81,18 +104,28 @@ class Config:
             load_dotenv(env_file, override=False)
 
         provider = os.getenv("LLM_PROVIDER", "").strip().lower()
-        if provider not in ("", "gemini", "groq"):
+        if provider not in ("", *PROVIDER_ORDER):
             raise ConfigError(
-                f"LLM_PROVIDER must be 'gemini' or 'groq', got {provider!r}"
+                f"LLM_PROVIDER must be one of {', '.join(PROVIDER_ORDER)}, "
+                f"got {provider!r}"
             )
 
         cfg = cls(
             tavily_api_key=os.getenv("TAVILY_API_KEY", "").strip(),
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
             groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
+            openrouter_api_key=os.getenv("OPENROUTER_API_KEY", "").strip(),
             llm_provider=provider,
             gemini_model=os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash",
             groq_model=os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b",
+            openrouter_model=(
+                os.getenv("OPENROUTER_MODEL", "").strip() or "google/gemma-4-31b-it:free"
+            ),
+            openrouter_base_url=(
+                os.getenv("OPENROUTER_BASE_URL", "").strip()
+                or "https://openrouter.ai/api/v1"
+            ),
+            enable_provider_fallback=_bool_env("ENABLE_PROVIDER_FALLBACK", True),
             max_results_per_query=_int_env("MAX_RESULTS_PER_QUERY", 5),
             max_sources_total=_int_env("MAX_SOURCES_TOTAL", 8),
             fetch_concurrency=_int_env("FETCH_CONCURRENCY", 5),
@@ -125,29 +158,48 @@ class Config:
             )
 
     # ------------------------------------------------------------- provider
+    def key_for(self, provider: str) -> str:
+        """The API key configured for ``provider``, or ``""``."""
+        return {
+            "gemini": self.gemini_api_key,
+            "groq": self.groq_api_key,
+            "openrouter": self.openrouter_api_key,
+        }.get(provider, "")
+
+    def model_for(self, provider: str) -> str:
+        """The model ID configured for ``provider``, or ``""``."""
+        return {
+            "gemini": self.gemini_model,
+            "groq": self.groq_model,
+            "openrouter": self.openrouter_model,
+        }.get(provider, "")
+
+    @property
+    def available_providers(self) -> list[str]:
+        """Every provider that has a key, in fallback order."""
+        return [p for p in PROVIDER_ORDER if self.key_for(p)]
+
     @property
     def active_provider(self) -> str:
         """Which LLM provider will be used, or ``""`` if none is available."""
-        if self.llm_provider == "gemini" and self.gemini_api_key:
-            return "gemini"
-        if self.llm_provider == "groq" and self.groq_api_key:
-            return "groq"
-        if not self.llm_provider:
-            # Groq first when both keys are present: verified fast and available
-            # on 2026-12-02, while the Gemini free endpoint was returning 503
-            # "high demand". Set LLM_PROVIDER to override.
-            if self.groq_api_key:
-                return "groq"
-            if self.gemini_api_key:
-                return "gemini"
-        return ""
+        if self.llm_provider:
+            return self.llm_provider if self.key_for(self.llm_provider) else ""
+        # No explicit choice: take the first configured provider in
+        # PROVIDER_ORDER. Groq leads because it was verified fastest on
+        # 2026-12-02, while the Gemini free endpoint was returning 503s.
+        return self.available_providers[0] if self.available_providers else ""
+
+    @property
+    def fallback_providers(self) -> list[str]:
+        """Providers tried after the active one, in order. Empty if disabled."""
+        if not self.enable_provider_fallback:
+            return []
+        return [p for p in self.available_providers if p != self.active_provider]
 
     @property
     def active_model(self) -> str:
         """Model ID that will be used, or ``""`` if no provider is available."""
-        return {"gemini": self.gemini_model, "groq": self.groq_model}.get(
-            self.active_provider, ""
-        )
+        return self.model_for(self.active_provider)
 
     def missing_keys(self) -> list[str]:
         """Names of the keys that must be supplied before a run can happen."""
@@ -155,12 +207,10 @@ class Config:
         if not self.tavily_api_key:
             missing.append("TAVILY_API_KEY")
         if not self.active_provider:
-            if self.llm_provider == "gemini":
-                missing.append("GEMINI_API_KEY")
-            elif self.llm_provider == "groq":
-                missing.append("GROQ_API_KEY")
+            if self.llm_provider:
+                missing.append(f"{self.llm_provider.upper()}_API_KEY")
             else:
-                missing.append("GEMINI_API_KEY or GROQ_API_KEY")
+                missing.append("GROQ_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY")
         return missing
 
     @property
@@ -187,9 +237,11 @@ class Config:
         return {
             "llm_provider": self.active_provider or "none",
             "llm_model": self.active_model or "none",
+            "fallback_providers": self.fallback_providers,
             "tavily_api_key_present": bool(self.tavily_api_key),
             "gemini_api_key_present": bool(self.gemini_api_key),
             "groq_api_key_present": bool(self.groq_api_key),
+            "openrouter_api_key_present": bool(self.openrouter_api_key),
             "max_results_per_query": self.max_results_per_query,
             "max_sources_total": self.max_sources_total,
             "fetch_concurrency": self.fetch_concurrency,

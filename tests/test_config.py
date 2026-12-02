@@ -12,7 +12,7 @@ def test_missing_keys_are_reported_not_crashed(monkeypatch):
     cfg = Config.load(env_file=None)
     assert not cfg.is_runnable
     assert "TAVILY_API_KEY" in cfg.missing_keys()
-    assert "GEMINI_API_KEY or GROQ_API_KEY" in cfg.missing_keys()
+    assert "GROQ_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY" in cfg.missing_keys()
 
 
 def test_require_runnable_names_the_missing_key_and_where_to_get_it():

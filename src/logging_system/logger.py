@@ -36,7 +36,8 @@ _SECRET_VALUE_PATTERNS = (
     re.compile(r"\btvly-[A-Za-z0-9_\-]{8,}"),       # Tavily
     re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"),        # Google
     re.compile(r"\bgsk_[A-Za-z0-9]{20,}"),           # Groq
-    re.compile(r"\bsk-[A-Za-z0-9]{20,}"),            # OpenAI-style
+    # OpenAI-style, including OpenRouter's "sk-or-v1-..." which contains hyphens.
+    re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}"),
 )
 REDACTED = "[REDACTED]"
 

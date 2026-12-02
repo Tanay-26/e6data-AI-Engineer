@@ -9,9 +9,23 @@ never leaves the machine.
 | Party | Receives | Does **not** receive |
 |---|---|---|
 | **Tavily** (search) | The generated search queries, which are derived from your question and often contain its wording | Your API keys for other services, the retrieved page text, the final answer, anything about your machine beyond a standard HTTPS request |
-| **The LLM provider** (Google or Groq) | Two prompts per run: (1) your question, for planning; (2) your question plus the extracted text of the retrieved pages | Your API keys, your file paths, your log files, your environment, previous runs — each run is stateless and nothing is sent between runs |
+| **The LLM provider** (Groq, OpenRouter or Google) | Two prompts per run: (1) your question, for planning; (2) your question plus the extracted text of the retrieved pages | Your API keys, your file paths, your log files, your environment, previous runs — each run is stateless and nothing is sent between runs |
 | **The websites fetched** | A normal HTTPS GET with a `User-Agent` identifying the agent | Your question, your keys, any identifier for you. The sites are not told *why* they are being read |
 | **Your machine** | Everything: the logs, the extracted content, the answer | — |
+
+**OpenRouter is a router, not just a model host.** If you select it, your
+prompts — the question and the extracted page text — pass through OpenRouter's
+infrastructure to whichever upstream provider serves the chosen model. That is
+one more organisation seeing the content than a direct Groq or Gemini call, and
+it is worth knowing before pointing it at a sensitive question. The adapter
+sends two static headers (`HTTP-Referer` and `X-Title`) identifying the
+application generically; they contain no user, machine or project identity.
+
+If provider fallback is enabled and the primary is rate-limited, the same
+prompt is re-sent to the next provider. So with several keys configured, a
+single question may reach more than one provider. Set
+`ENABLE_PROVIDER_FALLBACK=false` if you would rather a run fail than be
+retried elsewhere.
 
 Nothing is sent to any other service. There is no telemetry, no analytics, no
 error reporting, and no remote log shipping. The only outbound connections are
@@ -47,7 +61,7 @@ under `logs/samples/`, which are reviewed before being added.
   written. It replaces string values under keys matching
   `api_key`/`token`/`secret`/`password`/`authorization`/`bearer`/`credential`,
   and scrubs values matching known key formats (`tvly-…`, `AIza…`, `gsk_…`,
-  `sk-…`) wherever they appear — including inside an error message, which is
+  `sk-…`, which also covers OpenRouter's `sk-or-…` keys) wherever they appear — including inside an error message, which is
   the usual way a key leaks into a log.
 * **Any `*_KEY` / `*_TOKEN` / `*_SECRET` environment variable.** The config
   object is only ever logged through `Config.describe()`, which reports
@@ -60,6 +74,9 @@ field does not appear in the written file, and fetched HTML never reaches it.
 
 ## How keys are protected
 
+* Provider-switch events (`PROVIDER_FALLBACK`) record the provider name, model,
+  reason and error text — never the key. The error text passes through the same
+  `redact()` as everything else, which is tested.
 * Keys live only in `.env`, which is in `.gitignore` — added **before the first
   commit**, so no key has ever been in this repository's history.
 * `.env.example` holds names and signup URLs, never values.
