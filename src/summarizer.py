@@ -81,6 +81,12 @@ class CitationCheck:
         return not self.invalid_indices
 
 
+#: Sections the output contract requires; used to detect an incomplete answer.
+REQUIRED_SECTIONS: tuple[str, ...] = (
+    "Research question", "Executive summary", "Key findings",
+    "Detailed explanation", "Conclusion",
+)
+
 #: How far the content is cut on each successive shrink attempt.
 SHRINK_FACTORS: tuple[float, ...] = (0.5, 0.25)
 
@@ -97,6 +103,10 @@ class SummaryResult:
     context_scale: float = 1.0
     #: Content tokens actually sent, after any reduction.
     content_tokens_sent: int = 0
+    #: True when the model hit its output cap and the answer is cut short.
+    truncated: bool = False
+    #: Required sections the answer is missing (empty when complete).
+    missing_sections: list[str] = field(default_factory=list)
 
     @property
     def full_text(self) -> str:
@@ -281,6 +291,25 @@ async def summarise(
         **response.usage_dict(),
     )
 
+    missing = [
+        name for name in REQUIRED_SECTIONS
+        if f"## {name}".lower() not in response.text.lower()
+    ]
+    if response.was_truncated or missing:
+        logger.log(
+            E.SUMMARY_GENERATED,
+            stage="summarising",
+            status=E.STATUS_WARNING,
+            purpose=(
+                "The model stopped before finishing the answer, so sections are "
+                "missing. Raise MAX_OUTPUT_TOKENS or use a less verbose model."
+            ),
+            finish_reason=response.finish_reason,
+            completion_tokens=response.completion_tokens,
+            missing_sections=missing,
+            answer_chars=len(response.text),
+        )
+
     check = verify_citations(response.text, attempt_sources)
     if check.ok:
         logger.log(
@@ -319,4 +348,6 @@ async def summarise(
         llm_response=response,
         context_scale=scale,
         content_tokens_sent=sum(estimate_tokens(p.content) for p in attempt_sources),
+        truncated=response.was_truncated,
+        missing_sections=missing,
     )

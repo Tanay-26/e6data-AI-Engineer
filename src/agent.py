@@ -60,6 +60,8 @@ class RunResult:
     context_scale: float = 1.0
     content_tokens_sent: int = 0
     #: The provider that actually served the synthesis call.
+    answer_truncated: bool = False
+    missing_sections: list[str] = field(default_factory=list)
     provider_used: str = ""
     model_used: str = ""
     #: Providers skipped because they were temporarily unavailable.
@@ -340,7 +342,8 @@ class ResearchAgent:
             stage_start = time.perf_counter()
             try:
                 summary = await asyncio.wait_for(
-                    summarise(cleaned, processed, self._llm_client(logger), logger),
+                    summarise(cleaned, processed, self._llm_client(logger), logger,
+                              max_output_tokens=config.max_output_tokens),
                     timeout=max(10.0, deadline - time.perf_counter()),
                 )
             except asyncio.TimeoutError as exc:
@@ -358,6 +361,8 @@ class ResearchAgent:
             result.summary = summary
             result.answer = summary.full_text
             result.context_scale = summary.context_scale
+            result.answer_truncated = summary.truncated
+            result.missing_sections = summary.missing_sections
             result.content_tokens_sent = summary.content_tokens_sent
             notify("summarising", "done", f"{len(summary.answer)} characters")
 
@@ -408,6 +413,8 @@ class ResearchAgent:
                 citation_warnings=result.citation_warnings,
                 context_scale=result.context_scale,
                 content_tokens_sent=result.content_tokens_sent,
+                answer_truncated=result.answer_truncated,
+                missing_sections=result.missing_sections,
                 provider_used=result.provider_used,
                 model_used=result.model_used,
                 fallback_from=result.fallback_from,

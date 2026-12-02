@@ -173,6 +173,7 @@ class GeminiClient(LLMClient):
                 total_tokens=total_tokens,
                 estimated_cost_usd=cost,
                 usage_note=note,
+                finish_reason=_finish_reason(response),
                 raw_meta={"model_resolution": self.model_resolution_note, "models_tried": tried},
             )
 

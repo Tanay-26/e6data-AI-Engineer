@@ -115,6 +115,7 @@ class OpenRouterClient(LLMClient):
             total_tokens=total_tokens,
             estimated_cost_usd=cost,
             usage_note=note,
+            finish_reason=str(getattr(choices[0], "finish_reason", "") or ""),
             # The model that actually served the request; OpenRouter may route
             # a ":free" alias to one of several upstream providers.
             raw_meta={"served_by": getattr(response, "model", self.model) or self.model},

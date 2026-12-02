@@ -101,6 +101,14 @@ def render_result(result: RunResult) -> None:
         )
         return
 
+    if result.answer_truncated or result.missing_sections:
+        st.warning(
+            f"**The answer is incomplete.** The model stopped before finishing"
+            + (f" and is missing: {', '.join(result.missing_sections)}."
+               if result.missing_sections else ".")
+            + " Raise `MAX_OUTPUT_TOKENS` in `.env`, or pick a less verbose model."
+        )
+
     if result.fallback_from:
         st.info(
             f"**Provider fallback.** "

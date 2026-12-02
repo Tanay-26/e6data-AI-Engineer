@@ -43,6 +43,7 @@ Verified from a clean virtual environment on Python 3.12.10 (macOS) — see
 | `FETCH_TIMEOUT_SECONDS` | Per-page timeout (default 10) | No | — |
 | `PIPELINE_DEADLINE_SECONDS` | Whole-run deadline (default 120) | No | — |
 | `MAX_CONTENT_TOKENS` | Content budget requested for the synthesis prompt (default 5,000) | No | — |
+| `MAX_OUTPUT_TOKENS` | Output budget for the answer (default 8,000). Too low and the answer is cut off mid-sentence; the UI warns when that happens | No | — |
 | `PROVIDER_TOKEN_LIMIT` | The provider's per-minute token ceiling (default 8,000 — verified for the Groq free tier). The effective budget is this minus the output reserve. | No | — |
 | `OUTPUT_RESERVE_TOKENS` | Tokens held back for the answer (default 3,200, derived from measured maxima) | No | — |
 | `LOG_DIR` | Where logs are written (default `logs`) | No | — |
@@ -61,11 +62,18 @@ and become automatic fallbacks.
    Otherwise it is used as a fallback when another provider is rate-limited.
 4. Restart the app.
 
-The configured model is **`google/gemma-4-31b-it:free`**, chosen because on
-2026-12-02 it appeared in OpenRouter's live `/api/v1/models` catalogue as
-zero-priced with a 262k context window, and because it advertises
-`response_format` support, which the planning step's JSON mode needs. Override
-it with `OPENROUTER_MODEL`.
+The configured model is **`nvidia/nemotron-3.5-super-vl:free`**. It was picked
+by querying OpenRouter's live `/api/v1/models` catalogue on 2026-12-02 for
+zero-priced models that advertise `response_format` (which the planning step's
+JSON mode needs), and then **calling each candidate** to see which actually
+answered. `google/gemma-4-31b-it:free` was the first choice on paper — 262k
+context, same capabilities — but every Gemma free endpoint was returning
+`429 … temporarily rate-limited upstream`, so the default is a model observed
+working rather than one that merely looked right. Override with
+`OPENROUTER_MODEL`.
+
+Free endpoints fluctuate, so if your chosen model starts returning 429s, either
+pick another `:free` model or let provider fallback carry the run.
 
 ### Provider fallback
 

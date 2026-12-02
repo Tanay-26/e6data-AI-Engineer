@@ -155,3 +155,39 @@ async def test_planning_gives_up_after_bounded_retries(monkeypatch, logger):
     assert failure.startswith("llm_call_failed")
     assert plan.origin == "heuristic_fallback"
     assert len(logger.events_of(E.RATE_LIMIT_HIT)) == 2     # 3 attempts, 2 retries
+
+
+async def test_a_truncated_answer_is_flagged_not_shipped_as_complete(logger, processed):
+    """A model that hits its output cap produces a half-answer.
+
+    Found live on 2026-12-02: an OpenRouter run returned exactly 4,096
+    completion tokens, cut off mid-sentence, missing Comparisons, Limitations
+    and Conclusion — and the run reported success, because citation
+    verification only checks that the markers present are valid.
+    """
+    from src.llm.base import LLMResponse
+
+    class TruncatingLLM(FakeLLM):
+        async def complete(self, **kwargs):
+            return LLMResponse(
+                text="## Research question\nQ\n## Executive summary\nS\n"
+                     "## Key findings\n- a [1]\n## Detailed explanation\ncut off mid-sen",
+                provider="fake", model="fake-model-1", latency_ms=1.0,
+                prompt_tokens=100, completion_tokens=4096, finish_reason="length",
+            )
+
+    result = await summarise(QUESTION, processed, TruncatingLLM(), logger)
+    assert result.truncated is True
+    assert "Conclusion" in result.missing_sections
+    warnings = [e for e in logger.events_of(E.SUMMARY_GENERATED)
+                if e["status"] == E.STATUS_WARNING]
+    assert warnings, "an incomplete answer must be logged as a warning"
+    assert warnings[0]["finish_reason"] == "length"
+
+
+async def test_a_complete_answer_is_not_flagged(logger, processed):
+    full = ("## Research question\nQ\n## Executive summary\nS\n## Key findings\n"
+            "- a [1]\n## Detailed explanation\nD\n## Conclusion\nC\n")
+    result = await summarise(QUESTION, processed, FakeLLM([full]), logger)
+    assert result.truncated is False
+    assert result.missing_sections == []

@@ -211,7 +211,7 @@ def test_missing_openrouter_key_is_reported_with_where_to_get_one():
 def test_openrouter_is_selectable_through_llm_provider():
     config = Config(tavily_api_key="t", openrouter_api_key="k", llm_provider="openrouter")
     assert config.active_provider == "openrouter"
-    assert config.active_model == "google/gemma-4-31b-it:free"
+    assert config.active_model == "nvidia/nemotron-3.5-super-vl:free"
     assert config.is_runnable
 
 

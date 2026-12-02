@@ -32,6 +32,14 @@ class LLMResponse:
     estimated_cost_usd: float | None = None
     #: Why usage or cost is missing, when it is.
     usage_note: str = ""
+    #: Provider's finish reason. "length" means the output hit the token cap
+    #: and the text is cut off mid-answer.
+    finish_reason: str = ""
+
+    @property
+    def was_truncated(self) -> bool:
+        """True when the provider stopped because the output budget ran out."""
+        return str(self.finish_reason).lower() in ("length", "max_tokens")
     raw_meta: dict[str, Any] = field(default_factory=dict)
 
     def usage_dict(self) -> dict[str, Any]:

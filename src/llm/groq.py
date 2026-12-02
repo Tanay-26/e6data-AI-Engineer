@@ -94,4 +94,7 @@ class GroqClient(LLMClient):
             total_tokens=total_tokens,
             estimated_cost_usd=cost,
             usage_note=note,
+            finish_reason=str(
+                getattr(response.choices[0], "finish_reason", "") or ""
+            ),
         )

@@ -70,10 +70,13 @@ class Config:
     llm_provider: str = ""
     gemini_model: str = "gemini-3.5-flash"
     groq_model: str = "openai/gpt-oss-120b"
-    #: Verified present in OpenRouter's live /api/v1/models catalogue on
-    #: 2026-12-02: zero-priced, 262k context, 32k max output, and it supports
-    #: ``response_format`` which the planner's JSON mode needs.
-    openrouter_model: str = "google/gemma-4-31b-it:free"
+    #: Verified with a real call on 2026-12-02: zero-priced, 1M context, and it
+    #: supports ``response_format``, which the planner's JSON mode needs.
+    #: ``google/gemma-4-31b-it:free`` was the first choice and is equally
+    #: suitable, but every Gemma free endpoint was returning "temporarily
+    #: rate-limited upstream" at the time of testing, so the default is a model
+    #: that was observed actually answering.
+    openrouter_model: str = "nvidia/nemotron-3.5-super-vl:free"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     #: Try the other configured providers when one is temporarily unavailable.
     enable_provider_fallback: bool = True
@@ -84,6 +87,9 @@ class Config:
     fetch_timeout_seconds: float = 10.0
     pipeline_deadline_seconds: float = 120.0
     max_content_tokens: int = 5_000
+    #: Output budget for the synthesis call. The full 8-section answer needs
+    #: room: a verbose model cut off mid-sentence at 4,096 on 2026-12-02.
+    max_output_tokens: int = 8_000
     #: Per-request/per-minute token ceiling of the LLM provider. Verified for
     #: the Groq free tier on 2026-12-02: 8,000 tokens per minute.
     provider_token_limit: int = 8_000
@@ -119,7 +125,7 @@ class Config:
             gemini_model=os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash",
             groq_model=os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b",
             openrouter_model=(
-                os.getenv("OPENROUTER_MODEL", "").strip() or "google/gemma-4-31b-it:free"
+                os.getenv("OPENROUTER_MODEL", "").strip() or "nvidia/nemotron-3.5-super-vl:free"
             ),
             openrouter_base_url=(
                 os.getenv("OPENROUTER_BASE_URL", "").strip()
@@ -132,6 +138,7 @@ class Config:
             fetch_timeout_seconds=_float_env("FETCH_TIMEOUT_SECONDS", 10.0),
             pipeline_deadline_seconds=_float_env("PIPELINE_DEADLINE_SECONDS", 120.0),
             max_content_tokens=_int_env("MAX_CONTENT_TOKENS", 5_000),
+            max_output_tokens=_int_env("MAX_OUTPUT_TOKENS", 8_000),
             provider_token_limit=_int_env("PROVIDER_TOKEN_LIMIT", 8_000),
             output_reserve_tokens=_int_env("OUTPUT_RESERVE_TOKENS", 3_200),
             log_dir=Path(os.getenv("LOG_DIR", "").strip() or "logs"),
@@ -248,6 +255,7 @@ class Config:
             "fetch_timeout_seconds": self.fetch_timeout_seconds,
             "pipeline_deadline_seconds": self.pipeline_deadline_seconds,
             "max_content_tokens": self.max_content_tokens,
+            "max_output_tokens": self.max_output_tokens,
             "effective_content_budget": self.effective_content_budget,
             "provider_token_limit": self.provider_token_limit,
             "log_dir": str(self.log_dir),
