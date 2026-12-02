@@ -39,7 +39,9 @@ Verified from a clean virtual environment on Python 3.12.10 (macOS) — see
 | `FETCH_CONCURRENCY` | Pages fetched at once (default 5) | No | — |
 | `FETCH_TIMEOUT_SECONDS` | Per-page timeout (default 10) | No | — |
 | `PIPELINE_DEADLINE_SECONDS` | Whole-run deadline (default 120) | No | — |
-| `MAX_CONTENT_TOKENS` | Content budget for the synthesis prompt (default 5,000 — sized for the Groq free tier's verified 8,000 tokens/minute) | No | — |
+| `MAX_CONTENT_TOKENS` | Content budget requested for the synthesis prompt (default 5,000) | No | — |
+| `PROVIDER_TOKEN_LIMIT` | The provider's per-minute token ceiling (default 8,000 — verified for the Groq free tier). The effective budget is this minus the output reserve. | No | — |
+| `OUTPUT_RESERVE_TOKENS` | Tokens held back for the answer (default 3,200, derived from measured maxima) | No | — |
 | `LOG_DIR` | Where logs are written (default `logs`) | No | — |
 
 **Without keys the app still starts.** It shows a banner naming the missing key
@@ -169,9 +171,13 @@ Honest list, not marketing:
   automatic failover to a second provider.
 * **No cross-run caching in Phase 1.** Identical questions re-run everything.
 * **Free-tier token limits bound the evidence.** The Groq free tier allows
-  8,000 tokens per minute (verified 2026-12-02), so the content budget is
-  5,000 tokens across at most 6 sources. Raise `MAX_CONTENT_TOKENS` if your
-  provider allows more.
+  8,000 tokens per minute and **200,000 per day** (both verified 2026-12-02),
+  so the effective content budget is 4,800 tokens across at most 6 sources.
+  A 25-run batch plus validation work exhausts the daily budget. Raise
+  `PROVIDER_TOKEN_LIMIT` if your provider allows more.
+* **Roughly 42% of retrieved sources are never cited** (measured across 25 runs),
+  so a meaningful share of the token budget buys nothing. Documented in
+  `PHASE2_LOG_ANALYSIS.md`; not yet addressed.
 * **Near-duplicate articles on the same site can both survive.** Dedup catches
   identical normalised URLs and near-identical titles, but the same piece
   published at two URLs with different titles gets through.

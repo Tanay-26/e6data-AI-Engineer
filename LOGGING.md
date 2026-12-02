@@ -52,6 +52,7 @@ Event-specific fields are added on top; see the catalogue.
 | `RATE_LIMIT_HIT` | A provider returned 429 | `attempt`, `retry_in_seconds`, `error` |
 | `CITATION_VERIFIED` | All `[n]` markers check out | `cited`, `sources_available`, `retrieved_but_uncited` |
 | `CITATION_MISMATCH` | A `[n]` has no matching source | `invalid_citations`, `cited`, `sources_available` |
+| `CONTEXT_REDUCED` | *(Phase 2)* The provider rejected the request as too large, so the content was shortened and the call retried | `attempt`, `scale`, `content_tokens_before`, `content_tokens_after`, `sources_kept`, `provider_error` |
 | `SUMMARY_GENERATED` | The answer is assembled | `answer_chars`, `sources_listed`, `citations_valid`, `citations_invalid` |
 | `RUN_COMPLETED` | Success | `total_duration_ms`, `sources_used`, `final_answer`, `stage_ms` |
 | `RUN_FAILED` | Failure | `total_duration_ms`, `error_type`, `error`, `user_message`, `stage_ms` |

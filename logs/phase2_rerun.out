@@ -1,2 +1,44 @@
 [T01] (little information available) What is the maintenance history of the Pelton turbines at the Walchens
       -> failed in 6.8s, 6 sources, log run_20261202_102001_8ca02b3e
+[T02] (niche topic) How do mycorrhizal fungal networks transfer phosphorus between forest 
+      -> failed in 6.5s, 6 sources, log run_20261202_102113_434b1ab5
+[T03] (long detailed explanation) Explain in detail how modern CPU branch prediction works, including th
+      -> failed in 7.9s, 6 sources, log run_20261202_102225_dcdba41e
+[T04] (edge case: very short input) What is RAG?
+Task exception was never retrieved
+future: <Task finished name='Task-55' coro=<AsyncClient.aclose() done, defined at /Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpx/_client.py:1978> exception=RuntimeError('Event loop is closed')>
+Traceback (most recent call last):
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpx/_client.py", line 1985, in aclose
+    await self._transport.aclose()
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpx/_transports/default.py", line 406, in aclose
+    await self._pool.aclose()
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpcore/_async/connection_pool.py", line 353, in aclose
+    await self._close_connections(closing_connections)
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpcore/_async/connection_pool.py", line 345, in _close_connections
+    await connection.aclose()
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpcore/_async/connection.py", line 173, in aclose
+    await self._connection.aclose()
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpcore/_async/http11.py", line 258, in aclose
+    await self._network_stream.aclose()
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/httpcore/_backends/anyio.py", line 53, in aclose
+    await self._stream.aclose()
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/anyio/streams/tls.py", line 262, in aclose
+    await self.transport_stream.aclose()
+  File "/Users/tanaykotia/Desktop/e6data-ai-agent/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1499, in aclose
+    self._transport.abort()
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/selector_events.py", line 836, in abort
+    self._force_close(None)
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/selector_events.py", line 906, in _force_close
+    self._loop.call_soon(self._call_connection_lost, exc)
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 799, in call_soon
+    self._check_closed()
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 545, in _check_closed
+    raise RuntimeError('Event loop is closed')
+RuntimeError: Event loop is closed
+      -> failed in 7.2s, 6 sources, log run_20261202_102338_5343cabf
+[T05] (edge case: very long input) I am trying to understand the complete end-to-end architecture of mode
+      -> failed in 8.6s, 6 sources, log run_20261202_102450_9ad85740
+[T06] (edge case: non-English input) ¿Cuáles son las principales diferencias entre el almacenamiento column
+      -> failed in 9.2s, 5 sources, log run_20261202_102604_dd78ecc2
+
+Wrote logs/phase2_rerun.csv
