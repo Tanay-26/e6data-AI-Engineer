@@ -68,19 +68,56 @@ async def main() -> int:
         response = await build_llm_client(config).complete(
             system="Reply with OK.", user="ok", max_output_tokens=512
         )
-        print(f"✔ LLM works        {response.model} responded in {response.latency_ms:.0f}ms")
+        print(f"✔ LLM reachable    {response.model} responded in {response.latency_ms:.0f}ms")
     except Exception as exc:
         print(f"✘ LLM unavailable  {_quota_hint(str(exc))}")
         ok = False
 
+    if ok and config.active_provider == "groq":
+        await _groq_quota(config)
+
     print("=" * 42)
     if ok:
-        print("READY — a full run costs roughly 4,000-7,000 tokens.")
-        print("If your daily quota is close to its limit, lower MAX_CONTENT_TOKENS")
-        print("and MAX_SOURCES_TOTAL in .env to make each demo run cheaper.")
+        print("Reachable — but note the limit this CANNOT see.")
+        print()
+        print("A full research run costs roughly 4,000-7,000 tokens. The")
+        print("per-minute budget is shown above; the provider does NOT publish the")
+        print("remaining DAILY budget — it is reported only when a request is refused.")
+        print()
+        print("So the real check is a full run: start the app and research one")
+        print("question. If that succeeds, you are ready to record. If it fails on")
+        print("the daily budget, wait for the window to roll, or lower")
+        print("MAX_SOURCES_TOTAL and MAX_CONTENT_TOKENS in .env.")
     else:
         print("NOT READY — fix the ✘ lines above before recording.")
     return 0 if ok else 1
+
+
+async def _groq_quota(config: Config) -> None:
+    """Print Groq's published per-minute quota headers."""
+    try:
+        from groq import AsyncGroq
+
+        client = AsyncGroq(api_key=config.groq_api_key, max_retries=0)
+        raw = await client.chat.completions.with_raw_response.create(
+            model=config.groq_model,
+            messages=[{"role": "user", "content": "ok"}],
+            max_tokens=16,
+        )
+        headers = raw.headers
+        remaining = headers.get("x-ratelimit-remaining-tokens")
+        limit = headers.get("x-ratelimit-limit-tokens")
+        if remaining and limit:
+            mark = "✔" if int(remaining) / max(1, int(limit)) > 0.6 else "!"
+            print(f"{mark} per-minute quota {remaining}/{limit} tokens left "
+                  f"(resets in {headers.get('x-ratelimit-reset-tokens', '?')})")
+        left = headers.get("x-ratelimit-remaining-requests")
+        if left:
+            print(f"✔ requests left    {left}/"
+                  f"{headers.get('x-ratelimit-limit-requests', '?')} today "
+                  f"(resets in {headers.get('x-ratelimit-reset-requests', '?')})")
+    except Exception:
+        return
 
 
 if __name__ == "__main__":
