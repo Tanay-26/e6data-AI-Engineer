@@ -180,3 +180,122 @@ Groq rate limit: Error code: 413 - 'Request too large for model `openai/gpt-oss-
 
 This is what led to lowering `MAX_CONTENT_TOKENS` to 5,000 and to treating a
 413 as permanent rather than retryable.
+
+---
+
+# Final submission verification — 2026-12-03
+
+Re-run of every check on the `feature/openrouter-integration` branch, after the
+repository cleanup. Real command output; nothing reconstructed.
+
+## Test suite
+
+Mocked suite only (`.env` moved aside, no keys in the environment):
+
+```
+$ pytest -q
+193 passed, 3 skipped, 1 warning in 22.19s
+```
+
+With real keys present, the three `@pytest.mark.live` tests also run:
+
+```
+$ pytest -q
+196 passed, 1 warning in 40.95s
+
+$ pytest -q -m live -rA
+PASSED tests/test_smoke_live.py::test_live_search_returns_real_urls
+PASSED tests/test_smoke_live.py::test_live_llm_responds
+PASSED tests/test_smoke_live.py::test_live_end_to_end_run_produces_a_cited_answer_and_a_log
+3 passed, 193 deselected, 1 warning in 49.23s
+```
+
+The single warning is a `DependencyWarning` from `urllib3` about optional SOCKS
+support; it is unrelated to this project's code.
+
+## Readiness check
+
+```
+$ python check_ready.py
+✔ keys present     provider=groq model=openai/gpt-oss-120b
+✔ fallback chain   groq → openrouter → gemini
+✔ content budget   4800 tokens (provider ceiling 8000)
+✔ search works     Tavily returned 2 results
+✔ LLM reachable    openai/gpt-oss-120b responded in 559ms
+✔ per-minute quota 7833/8000 tokens left (resets in 1.252s)
+✔ requests left    993/1000 today (resets in 10m4.8s)
+```
+
+## Streamlit app
+
+```
+$ streamlit run app.py --server.headless true --server.port 8599
+HTTP 200 — app up
+```
+
+No errors or warnings in the server log beyond the optional-Watchdog notice.
+
+## End-to-end research run (Groq primary)
+
+```
+$ python run_batch.py <one-question file>
+[T01] (verification) What are the main differences between Apache Kafka and RabbitMQ?
+      -> completed in 15.0s, 6 sources, log run_20261202_190320_b38f5d5d
+```
+
+From the execution report for that run:
+
+```
+Status       : COMPLETED
+Duration     : 14.95s
+Tokens       : 7252 total (5204 in / 2048 out)
+Retrieval    : 5 searches, 5 pages read, 3 degraded to snippet,
+               2 duplicates skipped, 17 sources rejected
+Stages       : planning 1.80s · searching 5.62s · fetching 3.18s ·
+               analysing 33ms · summarising 4.32s · verifying 0ms
+```
+
+All seven required sections present, six sources, every `[n]` citation
+verified against the retrieval record (zero citation warnings), and the one
+page that could not be read degraded to its search snippet and said so. The
+`RUN_STARTED` config block records only `*_api_key_present: true/false`
+booleans — no key value.
+
+## OpenRouter as primary provider, fallback disabled
+
+```
+$ LLM_PROVIDER=openrouter ENABLE_PROVIDER_FALLBACK=false python run_batch.py ...
+[T01] (verification) What is Apache Iceberg used for?
+      -> completed in 43.3s, 6 sources, log run_20261202_190414_be9b4a25
+      status=completed  prompt_tokens=4771  completion_tokens=3766
+```
+
+OpenRouter served the whole run on its own — the result is not a silent Groq
+fallback.
+
+## Invalid key fails loudly and never leaks
+
+```
+$ LLM_PROVIDER=openrouter OPENROUTER_API_KEY=<deliberately invalid> \
+  ENABLE_PROVIDER_FALLBACK=true python run_batch.py ...
+      -> failed in 11.5s, log run_20261202_190505_bb78c6bb
+      status=failed  error_type=LLMAuthError
+
+$ grep -c PROVIDER_FALLBACK logs/runs/run_20261202_190505_bb78c6bb.jsonl
+0
+```
+
+Zero fallback events with fallback enabled — a rejected key is a configuration
+problem, not a temporary outage — and the invalid key string appears nowhere in
+the log.
+
+## Secret scan
+
+Every tracked file and every blob in the full Git history (`git log --all -p`)
+was scanned for `tvly-`, `gsk_`, `sk-or-v1-` and `AIza` key shapes. The only
+matches are synthetic fixtures inside `tests/test_config.py`,
+`tests/test_fallback.py` and `tests/test_privacy.py` — strings such as
+`tvly-REALLOOKINGKEY123`, which exist precisely to assert that redaction
+removes them. Each real key value from the local `.env` was also searched for
+across all history: zero matches. `.env` is untracked and gitignored;
+`.env.example` contains placeholders only.

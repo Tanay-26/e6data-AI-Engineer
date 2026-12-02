@@ -12,6 +12,14 @@ That sentence is the contract. Every run either meets it or says why it could no
 
 ---
 
+## Prerequisites
+
+* **Python 3.11 or newer** (verified on 3.12.10).
+* A **Tavily** API key (required — web search) and **at least one** LLM key:
+  Groq, OpenRouter or Gemini. All three have free tiers; see
+  [API keys](#api-keys) below.
+* No database, container or build step.
+
 ## Run it in three commands
 
 ```bash
@@ -149,7 +157,7 @@ list built from the retrieval record — not from the model.
 | UI | Streamlit | a usable product UI in one file, with no front-end build step |
 | Search | Tavily (`tavily-python`) | built for agents: clean snippets and URLs instead of HTML to scrape; free tier |
 | Fetch | `httpx` (async) + `trafilatura` | async client for bounded concurrency; trafilatura strips nav/ads reliably |
-| LLM | `LLMClient` interface + Gemini and Groq adapters | provider choice is a config change, and tests inject a fake instead of patching an SDK |
+| LLM | `LLMClient` interface + Groq, OpenRouter and Gemini adapters | provider choice is a config change, and tests inject a fake instead of patching an SDK |
 | Logs | custom JSONL + generated report | the brief asks for a log a stranger can follow; no logging library produces that |
 | Tests | `pytest`, `pytest-asyncio`, `respx` | `respx` mocks httpx at the transport layer, so the real client code is exercised |
 
@@ -177,12 +185,57 @@ See [LOGGING.md](LOGGING.md) for the event catalogue and field reference.
 
 ---
 
+## Checking your setup before a run
+
+```bash
+python check_ready.py
+```
+
+It confirms the keys load, prints the resolved provider and model and the
+effective content budget, then makes one real Tavily search and one real LLM
+call and reports the quota each provider still has. It is read-only apart from
+those two calls.
+
+---
+
+## Batch experiments
+
+`run_batch.py` pushes a file of questions through the same `ResearchAgent` the
+UI uses — nothing is mocked — and writes one CSV row per run.
+
+```bash
+python run_batch.py questions.txt                      # the 25-question Phase 2 set
+python run_batch.py questions.txt --out logs/my_batch.csv --delay 60
+```
+
+`questions.txt` holds `category | question` lines; `#` lines are comments.
+Use `--delay` to stay inside a free tier's per-minute token limit — the Phase 2
+batch used `--delay 60`.
+
+## Analysing a batch
+
+```bash
+python analyse_logs.py --csv logs/phase2_batch.csv
+```
+
+It reads the CSV plus the matching JSONL logs and prints aggregate statistics:
+success rate, duration mean/p95, tokens per run, fetch-failure causes, citation
+mismatches and the share of retrieved sources that were never cited. The write-up
+of the committed batch is in
+[PHASE2_LOG_ANALYSIS.md](PHASE2_LOG_ANALYSIS.md), with the raw numbers in
+`logs/phase2_batch.csv`.
+
+---
+
 ## Testing
 
 ```bash
 pytest -q          # the full mocked suite; needs no API keys
 pytest -m live     # live tests; hit real Tavily + LLM APIs and spend credits
 ```
+
+Current result (2026-12-03): **193 passed, 3 skipped** with no keys configured;
+**196 passed** with real keys, when the three live tests also run.
 
 **Mocked vs live is never blurred.** Every test in `tests/` is mocked — search
 responses come from saved fixture payloads, HTTP is intercepted by `respx`, and
@@ -236,3 +289,24 @@ Honest list, not marketing:
   Citation verification is the backstop.
 
 See [PRIVACY.md](PRIVACY.md) for what each provider sees and what is kept.
+
+---
+
+## Further reading
+
+| Document | What it covers |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Design decisions and the alternatives rejected |
+| [LOGGING.md](LOGGING.md) | Event catalogue and field reference |
+| [PRIVACY.md](PRIVACY.md) | What each provider sees, what is stored, what is redacted |
+| [VERIFICATION.md](VERIFICATION.md) | Unedited command output for every claim above |
+| [FINAL_ENGINEERING_DOCUMENTATION.md](FINAL_ENGINEERING_DOCUMENTATION.md) | The engineering write-up, including the **coding-assistant disclosure** |
+| [PHASE2_BUG_REPORT.md](PHASE2_BUG_REPORT.md) · [PHASE2_FEATURE_REPORT.md](PHASE2_FEATURE_REPORT.md) · [PHASE2_TEST_RESULTS.md](PHASE2_TEST_RESULTS.md) · [PHASE2_LOG_ANALYSIS.md](PHASE2_LOG_ANALYSIS.md) | Phase 2: the bug, the feature, the 25-run test set and its analysis |
+| `logs/samples/` | Committed before/after logs: the Phase 1 bug, the Phase 2 fix, and the live OpenRouter / fallback / bad-key / truncation evidence |
+
+**Coding-assistant disclosure.** Claude Code was used as a development
+assistant on this project. The design constraints were mine, and every claim in
+these documents was verified against real command output and real runs. The
+full disclosure, including the mistakes it made that had to be caught, is
+section I of
+[FINAL_ENGINEERING_DOCUMENTATION.md](FINAL_ENGINEERING_DOCUMENTATION.md).

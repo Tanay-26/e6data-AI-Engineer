@@ -173,7 +173,7 @@ evidence.
 
 ## H. Testing and results
 
-`pytest -q` → **142 passed, 3 skipped** with no API keys configured. Everything
+`pytest -q` → **193 passed, 3 skipped** with no API keys configured (re-verified 2026-12-03; with keys present the three live tests also run: 196 passed). Everything
 is mocked (fixture payloads, `respx` transport interception, a scripted fake
 LLM) except `tests/test_smoke_live.py`, which is marked `@pytest.mark.live` and
 skips itself without keys. A fixture deletes real keys during mocked tests so
