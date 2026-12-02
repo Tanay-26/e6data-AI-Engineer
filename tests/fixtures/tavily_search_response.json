@@ -1,0 +1,33 @@
+{
+  "query": "kafka vs rabbitmq",
+  "results": [
+    {
+      "title": "Kafka vs RabbitMQ: a practical comparison",
+      "url": "https://example.com/kafka-vs-rabbitmq?utm_source=newsletter",
+      "content": "Kafka is a distributed log optimised for high-throughput streaming, while RabbitMQ is a traditional message broker built around queues and routing.",
+      "score": 0.94,
+      "published_date": "2026-03-11"
+    },
+    {
+      "title": "Kafka vs RabbitMQ: A Practical Comparison",
+      "url": "https://mirror.example.org/kafka-vs-rabbitmq",
+      "content": "Duplicate of the same article republished elsewhere.",
+      "score": 0.88,
+      "published_date": "2026-03-12"
+    },
+    {
+      "title": "Choosing a message broker",
+      "url": "https://docs.example.net/brokers/",
+      "content": "Guidance on picking between log-based and queue-based brokers for different workloads.",
+      "score": 0.71,
+      "published_date": null
+    },
+    {
+      "title": "Result with no URL should be skipped",
+      "url": "",
+      "content": "no url here",
+      "score": 0.5
+    }
+  ],
+  "response_time": 1.42
+}

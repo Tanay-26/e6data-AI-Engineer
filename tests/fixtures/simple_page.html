@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><title>Columnar storage explained</title></head>
+<body><article>
+<h1>Columnar storage explained</h1>
+<p>Columnar storage engines keep the values of one column together on disk.
+Analytical queries typically read a few columns across many rows, so reading
+only those columns cuts the amount of data scanned dramatically compared with a
+row-oriented layout, and values of the same type compress far better when they
+sit next to each other.</p>
+<p>Row-based engines remain better for transactional workloads that read or
+write whole records at a time, because a single row lives in one place rather
+than being scattered across many column files that must be stitched back
+together on every read.</p>
+</article></body></html>
