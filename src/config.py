@@ -61,6 +61,14 @@ class Config:
     fetch_timeout_seconds: float = 10.0
     pipeline_deadline_seconds: float = 120.0
     max_content_tokens: int = 5_000
+    #: Per-request/per-minute token ceiling of the LLM provider. Verified for
+    #: the Groq free tier on 2026-12-02: 8,000 tokens per minute.
+    provider_token_limit: int = 8_000
+    #: Tokens held back for the model's own answer. Derived from the Phase 2
+    #: batch: the largest completion observed was 2,564 tokens and the largest
+    #: prompt overhead above the content estimate was 471, so 3,200 leaves
+    #: margin above both.
+    output_reserve_tokens: int = 3_200
     max_queries: int = 5
 
     log_dir: Path = field(default_factory=lambda: Path("logs"))
@@ -91,6 +99,8 @@ class Config:
             fetch_timeout_seconds=_float_env("FETCH_TIMEOUT_SECONDS", 10.0),
             pipeline_deadline_seconds=_float_env("PIPELINE_DEADLINE_SECONDS", 120.0),
             max_content_tokens=_int_env("MAX_CONTENT_TOKENS", 5_000),
+            provider_token_limit=_int_env("PROVIDER_TOKEN_LIMIT", 8_000),
+            output_reserve_tokens=_int_env("OUTPUT_RESERVE_TOKENS", 3_200),
             log_dir=Path(os.getenv("LOG_DIR", "").strip() or "logs"),
         )
         cfg.validate_bounds()
@@ -186,8 +196,22 @@ class Config:
             "fetch_timeout_seconds": self.fetch_timeout_seconds,
             "pipeline_deadline_seconds": self.pipeline_deadline_seconds,
             "max_content_tokens": self.max_content_tokens,
+            "effective_content_budget": self.effective_content_budget,
+            "provider_token_limit": self.provider_token_limit,
             "log_dir": str(self.log_dir),
         }
+
+    @property
+    def effective_content_budget(self) -> int:
+        """Content tokens that actually fit inside the provider's ceiling.
+
+        ``MAX_CONTENT_TOKENS`` is what the operator asked for; this is what the
+        provider will accept once the answer's own tokens are reserved. The
+        Phase 2 batch failed 2 runs with HTTP 413 because only the former was
+        enforced.
+        """
+        headroom = self.provider_token_limit - self.output_reserve_tokens
+        return max(500, min(self.max_content_tokens, headroom))
 
     @property
     def runs_dir(self) -> Path:

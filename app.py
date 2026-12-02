@@ -93,6 +93,16 @@ def render_result(result: RunResult) -> None:
         )
         return
 
+    if result.context_scale < 1.0:
+        st.info(
+            f"**Context auto-reduced.** The model provider rejected the first "
+            f"request as too large, so the agent shortened the retrieved content "
+            f"to {result.context_scale:.0%} "
+            f"({result.content_tokens_sent:,} content tokens) and retried — "
+            f"instead of failing the run. All {len(result.sources)} sources are "
+            f"still cited below."
+        )
+
     if result.citation_warnings:
         st.warning(
             f"Citation check: the answer referenced source number(s) "
@@ -120,6 +130,11 @@ def render_result(result: RunResult) -> None:
             st.markdown(f"**Execution ID:** `{result.execution_id}`")
             st.markdown(f"**Total duration:** {result.duration_ms / 1000:.2f}s")
             st.markdown(f"**Sources used:** {len(result.sources)}")
+            st.markdown(
+                f"**Context sent:** {result.content_tokens_sent:,} tokens"
+                + ("" if result.context_scale >= 1.0
+                   else f" (auto-reduced to {result.context_scale:.0%})")
+            )
             if result.total_tokens is not None:
                 st.markdown(
                     f"**Tokens (summary call):** {result.total_tokens} "

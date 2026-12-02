@@ -16,7 +16,7 @@ from .llm.base import LLMClient, LLMResponse
 from .logging_system import events as E
 from .logging_system.logger import ExecutionLogger
 from .processor import ProcessedSource, build_source_block
-from .utils import retry_async
+from .utils import estimate_tokens, retry_async
 
 CITATION_PATTERN = re.compile(r"\[(\d{1,2})\]")
 
@@ -81,6 +81,10 @@ class CitationCheck:
         return not self.invalid_indices
 
 
+#: How far the content is cut on each successive shrink attempt.
+SHRINK_FACTORS: tuple[float, ...] = (0.5, 0.25)
+
+
 @dataclass(slots=True)
 class SummaryResult:
     """The final answer plus everything needed to explain how it was produced."""
@@ -89,10 +93,34 @@ class SummaryResult:
     sources_section: str
     citation_check: CitationCheck
     llm_response: LLMResponse
+    #: Fraction of each source's text that survived, 1.0 when nothing was cut.
+    context_scale: float = 1.0
+    #: Content tokens actually sent, after any reduction.
+    content_tokens_sent: int = 0
 
     @property
     def full_text(self) -> str:
         return f"{self.answer.rstrip()}\n\n{self.sources_section}"
+
+
+def shrink(processed: list[ProcessedSource], factor: float) -> list[ProcessedSource]:
+    """Return the same sources with each one's text cut to ``factor`` of its length.
+
+    Source *numbering is preserved*: a source is never dropped, because the
+    citation markers the model produces must keep pointing at the same URLs.
+    """
+    return [
+        ProcessedSource(
+            index=item.index,
+            source=item.source,
+            relevance=item.relevance,
+            content=item.content[: max(200, int(len(item.content) * factor))],
+            original_chars=item.original_chars,
+            used_chars=max(200, int(len(item.content) * factor)),
+            injection_hits=item.injection_hits,
+        )
+        for item in processed
+    ]
 
 
 def build_user_prompt(question: str, processed: list[ProcessedSource]) -> str:
@@ -145,8 +173,10 @@ async def summarise(
     max_output_tokens: int = 4096,
 ) -> SummaryResult:
     """Generate the answer, then verify its citations against the retrieval record."""
-    user_prompt = build_user_prompt(question, processed)
     retries = 0
+    attempt_sources = processed
+    scale = 1.0
+    user_prompt = build_user_prompt(question, attempt_sources)
 
     async def call() -> LLMResponse:
         logger.log(
@@ -181,15 +211,48 @@ async def summarise(
         )
 
     try:
-        response = await retry_async(
-            call,
-            attempts=3,
-            retry_on=(LLMError, RateLimitError),
-            # A too-large prompt fails identically every time: do not retry it.
-            should_retry=lambda exc: not isinstance(exc, ContextTooLargeError),
-            retry_after_of=lambda exc: getattr(exc, "retry_after", None),
-            on_retry=on_retry,
-        )
+        # Outer loop: if the provider rejects the request as too large, cut the
+        # retrieved content and try again rather than failing the run. In the
+        # Phase 2 batch this was 2 of 25 runs (T07, T10), both with the content
+        # budget fully spent at 4,998 tokens.
+        for shrink_index in range(len(SHRINK_FACTORS) + 1):
+            try:
+                response = await retry_async(
+                    call,
+                    attempts=3,
+                    retry_on=(LLMError, RateLimitError),
+                    # A too-large prompt fails identically on an immediate
+                    # retry; it is handled by shrinking, below.
+                    should_retry=lambda exc: not isinstance(exc, ContextTooLargeError),
+                    retry_after_of=lambda exc: getattr(exc, "retry_after", None),
+                    on_retry=on_retry,
+                )
+                break
+            except ContextTooLargeError as exc:
+                if shrink_index >= len(SHRINK_FACTORS):
+                    raise
+                scale = SHRINK_FACTORS[shrink_index]
+                before_tokens = sum(estimate_tokens(p.content) for p in attempt_sources)
+                attempt_sources = shrink(processed, scale)
+                after_tokens = sum(estimate_tokens(p.content) for p in attempt_sources)
+                user_prompt = build_user_prompt(question, attempt_sources)
+                logger.log(
+                    E.CONTEXT_REDUCED,
+                    stage="summarising",
+                    status=E.STATUS_WARNING,
+                    purpose=(
+                        "The provider rejected the request as too large, so the "
+                        "retrieved content was shortened and the call retried"
+                    ),
+                    provider=llm.provider,
+                    model=llm.model,
+                    attempt=shrink_index + 1,
+                    scale=scale,
+                    content_tokens_before=before_tokens,
+                    content_tokens_after=after_tokens,
+                    sources_kept=len(attempt_sources),
+                    provider_error=str(exc)[:300],
+                )
     except (LLMError, RateLimitError) as exc:
         logger.log(
             E.LLM_CALL_FAILED,
@@ -218,14 +281,14 @@ async def summarise(
         **response.usage_dict(),
     )
 
-    check = verify_citations(response.text, processed)
+    check = verify_citations(response.text, attempt_sources)
     if check.ok:
         logger.log(
             E.CITATION_VERIFIED,
             stage="verifying",
             purpose="Every citation in the answer matches a source retrieved in this run",
             cited=check.cited_indices,
-            sources_available=[p.index for p in processed],
+            sources_available=[p.index for p in attempt_sources],
             retrieved_but_uncited=check.uncited_indices,
         )
     else:
@@ -239,7 +302,7 @@ async def summarise(
             sources_available=[p.index for p in processed],
         )
 
-    sources_section = render_sources_section(processed, check)
+    sources_section = render_sources_section(attempt_sources, check)
     logger.log(
         E.SUMMARY_GENERATED,
         stage="summarising",
@@ -254,4 +317,6 @@ async def summarise(
         sources_section=sources_section,
         citation_check=check,
         llm_response=response,
+        context_scale=scale,
+        content_tokens_sent=sum(estimate_tokens(p.content) for p in attempt_sources),
     )

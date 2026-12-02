@@ -168,3 +168,38 @@ async def test_run_never_raises_even_when_a_stage_explodes(tmp_path):
     result = await _agent(tmp_path, FakeLLM([PLAN_JSON]), Exploding()).run(QUESTION)
     assert result.status == "failed"
     assert result.log_path.exists()
+
+
+async def test_a_hung_model_cannot_hang_the_run_forever(tmp_path):
+    """The pipeline deadline must cover the LLM stages, not only the fetches.
+
+    Found live on 2026-12-02: a Gemini synthesis call sat with no response for
+    16 minutes. The deadline only wrapped page retrieval, so the run never
+    ended and the UI spun indefinitely.
+    """
+    import asyncio
+
+    class HangingLLM(FakeLLM):
+        async def complete(self, **kwargs):
+            if kwargs.get("json_mode"):
+                return await FakeLLM([PLAN_JSON]).complete(**kwargs)
+            await asyncio.sleep(3600)          # never returns
+
+    config = Config(
+        tavily_api_key="t", gemini_api_key="g", llm_provider="gemini",
+        log_dir=tmp_path / "logs", fetch_timeout_seconds=1.0,
+        pipeline_deadline_seconds=2.0,
+    )
+    backend = FakeSearchBackend(
+        {"columnar vs row storage engines": [make_result("https://example.com/a",
+                                                         "columnar row storage engines", "snippet")]}
+    )
+    agent = ResearchAgent(config, llm=HangingLLM(), search_backend=backend)
+    with respx.mock as mock:
+        mock.get("https://example.com/a").mock(return_value=httpx.Response(200, html=PAGE))
+        result = await asyncio.wait_for(agent.run(QUESTION), timeout=30)
+
+    assert result.status == "failed"
+    assert result.error_type == "DeadlineExceeded"
+    assert "did not respond" in result.error
+    assert E.RUN_FAILED in [e["event"] for e in read_jsonl(result.log_path)]

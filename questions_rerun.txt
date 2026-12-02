@@ -1,0 +1,7 @@
+# The 6 runs that failed in the Phase 2 batch, re-run against the fixed code.
+little information available | What is the maintenance history of the Pelton turbines at the Walchensee power plant?
+niche topic | How do mycorrhizal fungal networks transfer phosphorus between forest trees?
+long detailed explanation | Explain in detail how modern CPU branch prediction works, including the main predictor designs and their trade-offs.
+edge case: very short input | What is RAG?
+edge case: very long input | I am trying to understand the complete end-to-end architecture of modern data platforms including ingestion, storage layers, table formats, query engines, orchestration, governance, lineage, and observability, and I would like to know how these components fit together in practice at large organisations and what the most common failure modes and migration pitfalls are when moving from a legacy warehouse to a lakehouse architecture today.
+edge case: non-English input | ¿Cuáles son las principales diferencias entre el almacenamiento columnar y el almacenamiento por filas?

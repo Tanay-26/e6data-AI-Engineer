@@ -55,6 +55,10 @@ class RunResult:
     log_path: Path | None = None
     report_path: Path | None = None
     citation_warnings: list[int] = field(default_factory=list)
+    #: 1.0 when the prompt was sent as built; <1.0 when the provider rejected it
+    #: as too large and the agent shortened the content and retried.
+    context_scale: float = 1.0
+    content_tokens_sent: int = 0
 
 
 class ResearchAgent:
@@ -70,8 +74,42 @@ class ResearchAgent:
         self.config = config
         self._llm = llm
         self._search = search_backend
+        # Clients supplied by the caller (tests) are used as-is and never
+        # rebuilt; only lazily-built ones are owned by this agent.
+        self._llm_injected = llm is not None
+        self._search_injected = search_backend is not None
+        #: The event loop the lazily-built clients belong to. See below.
+        self._client_loop_id: int | None = None
 
     # ------------------------------------------------------------- resources
+    def _ensure_clients_match_loop(self) -> None:
+        """Discard lazily-built HTTP clients that belong to a dead event loop.
+
+        ``run_sync`` calls ``asyncio.run()``, which creates and then closes a
+        fresh event loop for every run. The provider SDKs wrap an
+        ``httpx.AsyncClient`` whose connection pool keeps sockets bound to the
+        loop that opened them, so reusing one cached client across runs makes
+        the first call of every later run fail with "Connection error". It then
+        succeeds on retry, which hides the fault behind a wasted round trip and
+        a wasted retry on every run after the first.
+
+        Caching per loop keeps connection reuse *within* a run, where it pays,
+        and drops the clients between runs, where it cannot work.
+        """
+        try:
+            loop_id = id(asyncio.get_running_loop())
+        except RuntimeError:          # not inside a loop: nothing to protect
+            return
+        if self._client_loop_id is None:
+            self._client_loop_id = loop_id
+            return
+        if loop_id != self._client_loop_id:
+            if not self._llm_injected:
+                self._llm = None
+            if not self._search_injected:
+                self._search = None
+            self._client_loop_id = loop_id
+
     def _llm_client(self) -> LLMClient:
         if self._llm is None:
             self._llm = build_llm_client(self.config)
@@ -91,6 +129,7 @@ class ResearchAgent:
     ) -> RunResult:
         """Execute one research run. Never raises; failures come back in ``RunResult``."""
         config = self.config
+        self._ensure_clients_match_loop()
         logger = ExecutionLogger(runs_dir=config.runs_dir)
         started = time.perf_counter()
         stage_ms: dict[str, float] = {}
@@ -152,9 +191,28 @@ class ResearchAgent:
             # --- planning ---------------------------------------------------
             notify("planning", "running", "Deciding what to search for")
             stage_start = time.perf_counter()
-            plan, plan_response, plan_failure = await create_plan(
-                cleaned, self._llm_client(), max_queries=config.max_queries, logger=logger
-            )
+            # The pipeline deadline must cover the LLM stages, not just the
+            # fetches. A Gemini synthesis call was observed hanging for 16
+            # minutes with no response on 2026-12-02; without this the run
+            # never ends and the UI spins forever.
+            try:
+                plan, plan_response, plan_failure = await asyncio.wait_for(
+                    create_plan(
+                        cleaned, self._llm_client(),
+                        max_queries=config.max_queries, logger=logger,
+                    ),
+                    timeout=max(5.0, deadline - time.perf_counter()),
+                )
+            except asyncio.TimeoutError as exc:
+                raise DeadlineExceeded(
+                    "planning exceeded the pipeline deadline "
+                    f"({config.pipeline_deadline_seconds}s)",
+                    user_message=(
+                        f"The model did not respond within "
+                        f"{config.pipeline_deadline_seconds:.0f}s while planning the "
+                        f"research. Try again, or switch LLM_PROVIDER in .env."
+                    ),
+                ) from exc
             if plan_response is not None:
                 logger.log(
                     E.LLM_CALL_COMPLETED,
@@ -230,7 +288,7 @@ class ResearchAgent:
             notify("analysing", "running", "Scoring and trimming sources")
             stage_start = time.perf_counter()
             processed = process_sources(
-                cleaned, fetched, logger, max_content_tokens=config.max_content_tokens
+                cleaned, fetched, logger, max_content_tokens=config.effective_content_budget
             )
             mark("analysing", stage_start)
             result.sources = processed
@@ -248,10 +306,27 @@ class ResearchAgent:
             check_deadline("summary generation")
             notify("summarising", "running", "Writing the cited summary")
             stage_start = time.perf_counter()
-            summary = await summarise(cleaned, processed, self._llm_client(), logger)
+            try:
+                summary = await asyncio.wait_for(
+                    summarise(cleaned, processed, self._llm_client(), logger),
+                    timeout=max(10.0, deadline - time.perf_counter()),
+                )
+            except asyncio.TimeoutError as exc:
+                raise DeadlineExceeded(
+                    "summary generation exceeded the pipeline deadline "
+                    f"({config.pipeline_deadline_seconds}s)",
+                    user_message=(
+                        f"The model did not respond within "
+                        f"{config.pipeline_deadline_seconds:.0f}s, so the run was "
+                        f"stopped. The sources were retrieved successfully — try "
+                        f"again, or switch LLM_PROVIDER in .env."
+                    ),
+                ) from exc
             mark("summarising", stage_start)
             result.summary = summary
             result.answer = summary.full_text
+            result.context_scale = summary.context_scale
+            result.content_tokens_sent = summary.content_tokens_sent
             notify("summarising", "done", f"{len(summary.answer)} characters")
 
             # --- verification ----------------------------------------------
@@ -296,6 +371,8 @@ class ResearchAgent:
                 total_duration_ms=round((time.perf_counter() - started) * 1000, 2),
                 sources_used=len(result.sources),
                 citation_warnings=result.citation_warnings,
+                context_scale=result.context_scale,
+                content_tokens_sent=result.content_tokens_sent,
                 answer_chars=len(result.answer),
                 final_answer=result.answer,
                 stage_ms={k: round(v, 2) for k, v in stage_ms.items()},

@@ -1,0 +1,52 @@
+[T01] (general knowledge) Why is the sky blue during the day but red at sunset?
+      -> completed in 15.3s, 6 sources, log run_20261202_085947_fce85b9e
+[T02] (technical research) How does the Raft consensus algorithm handle leader election and log r
+      -> completed in 15.5s, 6 sources, log run_20261202_090102_8c9553b7
+[T03] (current developments) What are the most significant developments in nuclear fusion energy du
+      -> completed in 11.5s, 6 sources, log run_20261202_090218_5c52a0d9
+[T04] (direct comparison) What are the main differences between Apache Kafka and RabbitMQ for ev
+      -> completed in 13.8s, 6 sources, log run_20261202_090329_cfd0050d
+[T05] (multi-part question) What is quantum error correction, why is it necessary, and which appro
+      -> completed in 14.8s, 6 sources, log run_20261202_090443_a1bb0cc3
+[T06] (many sources needed) What do different countries' regulations say about AI use in hiring de
+      -> completed in 17.1s, 6 sources, log run_20261202_090558_789495b1
+[T07] (little information available) What is the maintenance history of the Pelton turbines at the Walchens
+      -> failed in 9.8s, 6 sources, log run_20261202_090715_42dba9ef
+[T08] (likely conflicting sources) Is intermittent fasting more effective than continuous calorie restric
+      -> completed in 13.2s, 6 sources, log run_20261202_090825_0b8608cb
+[T09] (deliberately ambiguous) What is the best approach to scaling?
+      -> completed in 10.2s, 6 sources, log run_20261202_090938_560fbed2
+[T10] (niche topic) How do mycorrhizal fungal networks transfer phosphorus between forest 
+      -> failed in 8.9s, 6 sources, log run_20261202_091048_e862ceba
+[T11] (very recent event) What happened in the most recent OPEC+ production decision?
+      -> completed in 8.8s, 6 sources, log run_20261202_091157_507e8f78
+[T12] (healthcare industry) How are hospitals using ambient clinical documentation to reduce physi
+      -> completed in 12.3s, 6 sources, log run_20261202_091306_5c7e455e
+[T13] (logistics industry) What strategies do ports use to reduce container dwell time?
+      -> completed in 9.6s, 6 sources, log run_20261202_091418_b6623496
+[T14] (science) What evidence supports the existence of dark matter beyond galactic ro
+      -> completed in 10.6s, 6 sources, log run_20261202_091528_aa4c1293
+[T15] (technology) How do vector databases implement approximate nearest neighbour search
+      -> completed in 12.5s, 6 sources, log run_20261202_091639_0224b471
+[T16] (business and finance) What drives the valuation gap between public and private market softwa
+      -> completed in 15.1s, 6 sources, log run_20261202_091751_c0f786ac
+[T17] (cybersecurity) How do supply chain attacks on software package registries typically w
+      -> completed in 16.8s, 6 sources, log run_20261202_091906_c335ca9b
+[T18] (education) What does the research say about the effectiveness of spaced repetitio
+      -> completed in 13.4s, 6 sources, log run_20261202_092023_4746b721
+[T19] (environment) What is the measured impact of urban tree canopy on city heat island e
+      -> completed in 12.3s, 6 sources, log run_20261202_092136_a977bc1a
+[T20] (statistics and numbers) What is the current global electric vehicle market share by region?
+      -> completed in 12.4s, 6 sources, log run_20261202_092249_4aad8110
+[T21] (long detailed explanation) Explain in detail how modern CPU branch prediction works, including th
+      -> failed in 12.0s, 6 sources, log run_20261202_092401_67265198
+[T22] (edge case: very short input) What is RAG?
+      -> failed in 7.1s, 6 sources, log run_20261202_092513_cbaf5ba0
+[T23] (edge case: very long input) I am trying to understand the complete end-to-end architecture of mode
+      -> failed in 11.2s, 6 sources, log run_20261202_092620_1b763af7
+[T24] (edge case: non-English input) ¿Cuáles son las principales diferencias entre el almacenamiento column
+      -> failed in 9.0s, 6 sources, log run_20261202_092732_81561e67
+[T25] (edge case: nonsense string) asdkjh qwlekjasd zxcvqwe
+      -> completed in 8.0s, 3 sources, log run_20261202_092841_051665db
+
+Wrote logs/phase2_batch.csv

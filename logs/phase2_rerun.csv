@@ -1,0 +1,2 @@
+test_id,question,category,status,execution_id,sources_retrieved,pages_fetched,duration_s,prompt_tokens,completion_tokens,estimated_cost_usd,citation_warnings,error_type,error
+T01,What is the maintenance history of the Pelton turbines at the Walchensee power plant?,little information available,failed,run_20261202_102001_8ca02b3e,6,0,6.83,unavailable,unavailable,unavailable,,RateLimitError,A provider rate limit was hit. Please wait and try again.

@@ -1,0 +1,84 @@
+RUNS ANALYSED: 25
+Succeeded    : 19 (76%)
+Failed       : 6
+
+DURATION (s)
+  mean  12.05   median  12.31   p95  16.83   max  17.05
+
+STAGE            mean s    p95 s    max s  % of total
+planning           1.74     2.18     2.37        14%
+searching          3.13     5.38     7.03        24%
+fetching           3.68     6.71     8.42        29%
+analysing          0.02     0.04     0.04         0%
+summarising        4.26     6.37     6.55        33%
+verifying          0.00     0.00     0.00         0%
+
+RETRIEVAL PER RUN (mean)
+  searches                4.92   (total 123)
+  pages read              4.88   (total 122)
+  degraded to snippet     3.12   (total 78)
+  duplicates skipped      1.08   (total 27)
+  sources rejected       17.64   (total 441)
+  sources cited           5.88   (total 147)
+
+TOKENS PER RUN
+  mean     5682   p95     8189   max     8847   total 142060
+  estimated cost: unavailable - no verified published price for this model
+
+FAILURE TAXONOMY
+  RateLimitError              4
+  ContextTooLargeError        2
+
+WHY PAGES COULD NOT BE READ
+  HTTP 403                    30
+  empty extraction            14
+  non-HTML content            12
+  HTTP 404                    10
+  DNS / connection            3
+  HTTP 521                    2
+  HTTP 999                    2
+  HTTP 526                    1
+  HTTP 503                    1
+  HTTP 406                    1
+  HTTP 520                    1
+  HTTP 429                    1
+
+CITATIONS
+  runs with a mismatch      0
+  retrieved but never cited 47
+
+REPEATED WORK ACROSS RUNS
+  distinct search queries   123 (total 123)
+  queries issued more than once: 0
+  distinct URLs seen        590 (total 615)
+  URLs returned more than once: 22
+
+PLAN ORIGIN
+  llm                         25
+
+ID   CATEGORY                    STATUS     SRC    DUR  TOKENS  ERROR
+T01  general knowledge           completed    6   15.3    6930  
+T02  technical research          completed    6   15.5    7532  
+T03  current developments        completed    6   11.5    7646  
+T04  direct comparison           completed    6   13.8    7604  
+T05  multi-part question         completed    6   14.8    7121  
+T06  many sources needed         completed    6   17.1    7394  
+T07  little information availabl failed       6    9.8     776  ContextTooLargeError
+T08  likely conflicting sources  completed    6   13.2    8153  
+T09  deliberately ambiguous      completed    6   10.2    6608  
+T10  niche topic                 failed       6    8.9     818  ContextTooLargeError
+T11  very recent event           completed    6    8.8    6848  
+T12  healthcare industry         completed    6   12.3    6648  
+T13  logistics industry          completed    6    9.6    6888  
+T14  science                     completed    6   10.6    7040  
+T15  technology                  completed    6   12.5    7627  
+T16  business and finance        completed    6   15.1    8847  
+T17  cybersecurity               completed    6   16.8    7546  
+T18  education                   completed    6   13.4    7965  
+T19  environment                 completed    6   12.3    7538  
+T20  statistics and numbers      completed    6   12.4    8189  
+T21  long detailed explanation   failed       6   12.0     896  RateLimitError
+T22  edge case: very short input failed       6    7.1     777  RateLimitError
+T23  edge case: very long input  failed       6   11.2     990  RateLimitError
+T24  edge case: non-English inpu failed       6    9.0     696  RateLimitError
+T25  edge case: nonsense string  completed    3    8.0    2983  

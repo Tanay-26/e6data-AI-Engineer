@@ -1,0 +1,29 @@
+# Phase 2 test set: 25 genuinely different inputs.
+# Format:  category | question
+# Run with:  python run_batch.py questions.txt --delay 60
+
+general knowledge | Why is the sky blue during the day but red at sunset?
+technical research | How does the Raft consensus algorithm handle leader election and log replication?
+current developments | What are the most significant developments in nuclear fusion energy during 2026?
+direct comparison | What are the main differences between Apache Kafka and RabbitMQ for event-driven systems?
+multi-part question | What is quantum error correction, why is it necessary, and which approaches are furthest along?
+many sources needed | What do different countries' regulations say about AI use in hiring decisions?
+little information available | What is the maintenance history of the Pelton turbines at the Walchensee power plant?
+likely conflicting sources | Is intermittent fasting more effective than continuous calorie restriction for weight loss?
+deliberately ambiguous | What is the best approach to scaling?
+niche topic | How do mycorrhizal fungal networks transfer phosphorus between forest trees?
+very recent event | What happened in the most recent OPEC+ production decision?
+healthcare industry | How are hospitals using ambient clinical documentation to reduce physician burnout?
+logistics industry | What strategies do ports use to reduce container dwell time?
+science | What evidence supports the existence of dark matter beyond galactic rotation curves?
+technology | How do vector databases implement approximate nearest neighbour search at scale?
+business and finance | What drives the valuation gap between public and private market software companies?
+cybersecurity | How do supply chain attacks on software package registries typically work and how are they detected?
+education | What does the research say about the effectiveness of spaced repetition in classroom learning?
+environment | What is the measured impact of urban tree canopy on city heat island effects?
+statistics and numbers | What is the current global electric vehicle market share by region?
+long detailed explanation | Explain in detail how modern CPU branch prediction works, including the main predictor designs and their trade-offs.
+edge case: very short input | What is RAG?
+edge case: very long input | I am trying to understand the complete end-to-end architecture of modern data platforms including ingestion, storage layers, table formats, query engines, orchestration, governance, lineage, and observability, and I would like to know how these components fit together in practice at large organisations and what the most common failure modes and migration pitfalls are when moving from a legacy warehouse to a lakehouse architecture today.
+edge case: non-English input | ¿Cuáles son las principales diferencias entre el almacenamiento columnar y el almacenamiento por filas?
+edge case: nonsense string | asdkjh qwlekjasd zxcvqwe
