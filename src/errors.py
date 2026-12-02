@@ -1,0 +1,82 @@
+"""Typed exceptions for the research agent.
+
+Every failure that can reach a user is one of these, so the UI can render a
+friendly message instead of a stack trace and the logger can record a stable
+``error_type`` field.
+"""
+
+from __future__ import annotations
+
+
+class AgentError(Exception):
+    """Base class for every error this agent raises deliberately."""
+
+    #: Short, stable identifier written into logs.
+    code: str = "agent_error"
+    #: Message safe to display to an end user.
+    user_message: str = "Something went wrong while researching."
+
+    def __init__(self, message: str = "", *, user_message: str | None = None) -> None:
+        super().__init__(message or self.user_message)
+        if user_message is not None:
+            self.user_message = user_message
+
+
+class ConfigError(AgentError):
+    """Configuration is missing or invalid (e.g. no API key)."""
+
+    code = "config_error"
+    user_message = "The agent is not configured correctly."
+
+
+class InputValidationError(AgentError):
+    """The user's question failed validation."""
+
+    code = "input_validation_error"
+    user_message = "That question could not be used."
+
+
+class SearchError(AgentError):
+    """The search provider failed or returned nothing usable."""
+
+    code = "search_error"
+    user_message = "Web search failed."
+
+
+class NoResultsError(SearchError):
+    """Search succeeded but produced zero usable sources."""
+
+    code = "no_results"
+    user_message = "No web sources were found for that question."
+
+
+class FetchError(AgentError):
+    """A single page could not be retrieved or extracted."""
+
+    code = "fetch_error"
+    user_message = "A source page could not be retrieved."
+
+
+class LLMError(AgentError):
+    """The language model call failed after all retries."""
+
+    code = "llm_error"
+    user_message = "The language model did not respond."
+
+
+class RateLimitError(AgentError):
+    """A provider returned HTTP 429."""
+
+    code = "rate_limit"
+    user_message = "A provider rate limit was hit. Please wait and try again."
+
+    def __init__(self, message: str = "", *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class DeadlineExceeded(AgentError):
+    """The overall pipeline deadline elapsed."""
+
+    code = "deadline_exceeded"
+    user_message = "The run took too long and was stopped."
